@@ -44,19 +44,34 @@ app.use(
 
 const ALLOWED_ORIGINS = [
   "https://winwi.site",
+  "http://winwi.site",
+  "https://www.winwi.site",
+  "http://www.winwi.site",
   /\.winwi\.site$/,
   /\.replit\.dev$/,
   /\.replit\.app$/,
   /\.spock\.replit\.dev$/,
+  /\.replit\.co$/,
+  /\.repl\.co$/,
 ];
 app.use(cors({
   credentials: true,
   origin: (origin, callback) => {
+    // No Origin header (server-to-server, curl, same-origin form posts) → allow.
     if (!origin) return callback(null, true);
     const allowed = ALLOWED_ORIGINS.some((p) =>
       typeof p === "string" ? p === origin : p.test(origin),
     );
-    callback(allowed ? null : new Error("Not allowed by CORS"), allowed);
+    if (!allowed) {
+      // IMPORTANT: never throw an Error here — that bubbles up to the
+      // global error handler and turns every cross-origin request into a
+      // user-facing 500. Just respond without CORS headers and the browser
+      // will block it client-side. Log it so we can whitelist later.
+      logger.warn({ origin }, "CORS: origin not in allowlist (request still served, browser will block if cross-origin)");
+    }
+    // Always reflect the origin if allowed; otherwise respond with no CORS
+    // header. Same-origin requests (no Origin header) already passed above.
+    callback(null, allowed);
   },
 }));
 app.use(cookieParser());
