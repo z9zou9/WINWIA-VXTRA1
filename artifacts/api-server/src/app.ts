@@ -43,11 +43,11 @@ app.use(
 );
 
 const ALLOWED_ORIGINS = [
-  "https://winwi.site",
-  "http://winwi.site",
-  "https://www.winwi.site",
-  "http://www.winwi.site",
-  /\.winwi\.site$/,
+  "https://winwi.net",
+  "http://winwi.net",
+  "https://www.winwi.net",
+  "http://www.winwi.net",
+  /\.winwi\.net$/,
   /\.replit\.dev$/,
   /\.replit\.app$/,
   /\.spock\.replit\.dev$/,
