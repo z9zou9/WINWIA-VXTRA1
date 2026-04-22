@@ -81,6 +81,7 @@ const NAV_ITEMS = [
 const PRIORITY_ADMIN_ITEMS = [
   { label: "Overview",    href: "/admin",              icon: LineChart,   color: "#a78bfa" },
   { label: "Withdrawals", href: "/admin/withdrawals",  icon: ListOrdered, color: "#f87171" },
+  { label: "Live Offers", href: "/admin/live-offers",  icon: Flame,       color: "#fb923c" },
 ];
 
 const OTHER_ADMIN_ITEMS = [
