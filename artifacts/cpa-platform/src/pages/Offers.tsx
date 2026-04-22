@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false }));
   }, []);
   return status;
 }
@@ -830,6 +830,29 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://offery.io",
       envKey: "OFFERY_API_KEY",
       statusKey: "offery" as const,
+    },
+    {
+      id: "pixylabs",
+      name: "Pixylabs",
+      tagline: "Creative offers, real rewards",
+      accentColor: "#f97316",
+      glowColor: "rgba(249,115,22,0.30)",
+      badgeLabel: "Hot",
+      badgeBg: "linear-gradient(135deg, #ea580c, #f97316)",
+      badgeText: "#fff",
+      offerCount: "200+",
+      avgPayout: "$4.20",
+      bgPattern: "linear-gradient(145deg, #1a0a00 0%, #2d1300 50%, #1a0a00 100%)",
+      logoNode: (
+        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+          <img src={`${BASE}pixylabs-logo.png`} alt="Pixylabs" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/pixylabs-url`,
+      setupUrl: "https://pixylabs.co",
+      envKey: "PIXYLABS_PUBLISHER_ID",
+      statusKey: "pixylabs" as const,
     },
   ];
 }

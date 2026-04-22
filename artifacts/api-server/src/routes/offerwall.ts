@@ -131,8 +131,26 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
   res.json({
     adtowall: !!cfg("ADTOWALL_WALL_ID"),
     offery: !!cfg("OFFERY_API_KEY"),
+    pixylabs: !!cfg("PIXYLABS_PUBLISHER_ID"),
     _settings: {},
   });
+});
+
+// ── Pixylabs URL endpoint ────────────────────────────────────────────────────
+// Pixylabs (Skylup) hosted offerwall: https://offerwall.pixylabs.co/[PUB_ID]?uid=[USER_ID]
+router.get("/offerwall/pixylabs-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const publisherId = cfg("PIXYLABS_PUBLISHER_ID");
+  if (!publisherId) {
+    res.status(503).json({ error: "Pixylabs not configured" });
+    return;
+  }
+  const url = `https://offerwall.pixylabs.co/${encodeURIComponent(publisherId)}?uid=${encodeURIComponent(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "pixylabs");
+  res.json({ url });
 });
 
 // ── Offery URL endpoint ──────────────────────────────────────────────────────
@@ -398,7 +416,7 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null, offery: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
@@ -410,6 +428,11 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const offeryApiKey = cfg("OFFERY_API_KEY");
   if (offeryApiKey) {
     urls.offery = `https://offery.io/offerwall/${offeryApiKey}/${offeryUserId(String(req.user.id))}`;
+  }
+
+  const pixylabsPublisherId = cfg("PIXYLABS_PUBLISHER_ID");
+  if (pixylabsPublisherId) {
+    urls.pixylabs = `https://offerwall.pixylabs.co/${encodeURIComponent(pixylabsPublisherId)}?uid=${userId}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -619,6 +642,81 @@ router.post("/postback/offery", async (req: Request, res: Response) => {
   } catch (err) {
     logger.error({ err, subId, transId }, "Offery postback failed");
     res.status(500).type("text/plain").send("ERROR: internal");
+  }
+});
+
+// ── Pixylabs Postback ────────────────────────────────────────────────────────
+// Pixylabs (Skylup/Swaarm) sends GET to:
+//   /api/postback/pixylabs?uid=...&payout=...&txid=...&offer_id=...&offer_name=...&event=...
+// `payout` is in USD ("theyGetInDollars"). Dedupe by `txid` (clickId "pixylabs:<tx>").
+// No signature available from Pixylabs — endpoint is open (rate-limited upstream).
+router.get("/postback/pixylabs", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const userId    = q.uid;
+  const payoutRaw = q.payout;
+  const txid      = q.txid;
+  const offerName = q.offer_name ?? "Pixylabs offer";
+  const eventName = q.event;
+
+  if (!userId || !txid || payoutRaw == null) {
+    logger.warn({ q }, "Pixylabs postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (userId.length > 255 || txid.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const payoutUsd = Number(payoutRaw);
+  if (!isFinite(payoutUsd) || payoutUsd < 0) {
+    logger.warn({ payoutRaw }, "Pixylabs postback invalid payout");
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  // Dedupe key — include event so multi-event offers (install + level-up etc.)
+  // each credit independently while still being deduped on retry.
+  const clickId = `pixylabs:${txid}${eventName ? `:${eventName}` : ""}`;
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, userId));
+    if (!user) {
+      logger.warn({ userId, txid }, "Pixylabs postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const credited = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId,
+        amount: String(payoutUsd),
+        status: "completed",
+        postbackData: { ...q, source: "pixylabs", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return false;
+
+      if (payoutUsd > 0) {
+        await tx.insert(userProfilesTable)
+          .values({ userId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        await tx.update(userProfilesTable).set({
+          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+        }).where(eq(userProfilesTable.userId, userId));
+      }
+      return true;
+    });
+
+    logger.info({ userId, txid, payoutUsd, eventName, offerName, credited },
+      credited ? "Pixylabs conversion credited" : "Pixylabs postback duplicate (already credited)");
+    res.type("text/plain").send("OK");
+  } catch (err) {
+    logger.error({ err, userId, txid }, "Pixylabs postback failed");
+    res.status(500).type("text/plain").send("ERROR");
   }
 });
 
