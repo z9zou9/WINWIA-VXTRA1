@@ -2,7 +2,8 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { randomBytes } from "crypto";
 import * as https from "https";
 import * as zlib from "zlib";
-import { db, offerwallSessionsTable } from "@workspace/db";
+import { db, offerwallSessionsTable, conversionsTable, userProfilesTable, usersTable } from "@workspace/db";
+import { eq, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { cfg } from "../lib/config.js";
 
@@ -373,6 +374,97 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
 
   res.setHeader("Cache-Control", "no-store");
   res.json(urls);
+});
+
+// ── AdToWall Postback ────────────────────────────────────────────────────────
+// AdToWall sends a server-to-server GET to:
+//   /api/postback/adtowall?user_id=...&payout_usd=...&transaction_id=...
+//     &conversion_id=...&offer_id=...&offer_name=...&geo=...&timestamp=...
+// We dedupe by transaction_id (stored as clickId "adtowall:<tx>") and credit
+// the user's balance.
+router.get("/postback/adtowall", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const userId        = q.user_id;
+  const payoutUsdRaw  = q.payout_usd;
+  const transactionId = q.transaction_id;
+  const offerName     = q.offer_name ?? "AdToWall offer";
+  const providedSecret = q.secret ?? req.get("X-AdToWall-Secret") ?? "";
+
+  // Auth: require ADTOWALL_API_KEY as `?secret=` (or X-AdToWall-Secret header).
+  // Configure this in your AdToWall publisher dashboard postback URL.
+  const expectedSecret = cfg("ADTOWALL_API_KEY");
+  if (!expectedSecret) {
+    logger.error("AdToWall postback received but ADTOWALL_API_KEY is not configured");
+    res.status(500).type("text/plain").send("NOT_CONFIGURED");
+    return;
+  }
+  if (providedSecret !== expectedSecret) {
+    logger.warn({ ip: req.ip, userId, transactionId }, "AdToWall postback rejected: invalid secret");
+    res.status(403).type("text/plain").send("FORBIDDEN");
+    return;
+  }
+
+  if (!userId || !transactionId || !payoutUsdRaw) {
+    logger.warn({ q }, "AdToWall postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (userId.length > 255 || transactionId.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const payoutUsd = Number(payoutUsdRaw);
+  if (!isFinite(payoutUsd) || payoutUsd < 0) {
+    logger.warn({ payoutUsdRaw }, "AdToWall postback invalid payout");
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  const clickId = `adtowall:${transactionId}`;
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, userId));
+    if (!user) {
+      logger.warn({ userId, transactionId }, "AdToWall postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const credited = await db.transaction(async (tx) => {
+      // Atomic dedup: ON CONFLICT DO NOTHING returns no rows when duplicate.
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId,
+        amount: String(payoutUsd),
+        status: "completed",
+        postbackData: { ...q, source: "adtowall", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return false; // duplicate — already credited
+
+      if (payoutUsd > 0) {
+        // Ensure profile row exists with zero values so the UPDATE always
+        // applies exactly one increment (avoids double-credit on first conv).
+        await tx.insert(userProfilesTable)
+          .values({ userId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        await tx.update(userProfilesTable).set({
+          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+        }).where(eq(userProfilesTable.userId, userId));
+      }
+      return true;
+    });
+
+    logger.info({ userId, transactionId, payoutUsd, offerName, credited },
+      credited ? "AdToWall conversion credited" : "AdToWall postback duplicate (already credited)");
+    res.type("text/plain").send("OK");
+  } catch (err) {
+    logger.error({ err, userId, transactionId }, "AdToWall postback failed");
+    res.status(500).type("text/plain").send("ERROR");
+  }
 });
 
 export default router;
