@@ -170,24 +170,6 @@ export const platformSettingsTable = pgTable("platform_settings", {
 
 export type PlatformSetting = typeof platformSettingsTable.$inferSelect;
 
-export const offerwallNetworksTable = pgTable("offerwall_networks", {
-  id: serial("id").primaryKey(),
-  key: varchar("key", { length: 100 }).notNull().unique(),
-  name: varchar("name", { length: 255 }).notNull(),
-  logoData: text("logo_data"),
-  accentColor: varchar("accent_color", { length: 20 }).notNull().default("#6366f1"),
-  iframeUrlTemplate: text("iframe_url_template").notNull().default(""),
-  apiKey: varchar("api_key", { length: 500 }),
-  type: varchar("type", { length: 20 }).notNull().default("iframe"),
-  config: jsonb("config").notNull().default({}),
-  isActive: boolean("is_active").notNull().default(true),
-  sortOrder: integer("sort_order").notNull().default(0),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-export type OfferwallNetwork = typeof offerwallNetworksTable.$inferSelect;
-export type InsertOfferwallNetwork = typeof offerwallNetworksTable.$inferInsert;
-
 export const offerwallSessionsTable = pgTable("offerwall_sessions", {
   id: serial("id").primaryKey(),
   sessionId: varchar("session_id", { length: 64 }).notNull().unique(),
@@ -297,16 +279,6 @@ export const aiBatchAnalysisTable = pgTable("ai_batch_analysis", {
 });
 
 export type AiBatchAnalysis = typeof aiBatchAnalysisTable.$inferSelect;
-
-// ── Built-in Offerwall Network Settings ──────────────────────────────────────
-export const builtinNetworkSettingsTable = pgTable("builtin_network_settings", {
-  key: varchar("key", { length: 64 }).primaryKey(),
-  isVisible: boolean("is_visible").notNull().default(true),
-  sortOrder: integer("sort_order").notNull().default(0),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-});
-
-export type BuiltinNetworkSetting = typeof builtinNetworkSettingsTable.$inferSelect;
 
 // ── Banned Wallets ────────────────────────────────────────────────────────────
 export const bannedWalletsTable = pgTable("banned_wallets", {

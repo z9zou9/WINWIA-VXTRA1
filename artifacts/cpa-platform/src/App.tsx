@@ -28,9 +28,6 @@ import AdminConversions from "./pages/admin/AdminConversions";
 import AdminTraffic from "./pages/admin/AdminTraffic";
 import AdminLogs from "./pages/admin/AdminLogs";
 import AdminMessages from "./pages/admin/AdminMessages";
-import AdminOfferwallRates from "./pages/admin/AdminOfferwallRates";
-import AdminNetworks from "./pages/admin/AdminNetworks";
-import AdminLiveOffers from "./pages/admin/AdminLiveOffers";
 import AdminSendPoints from "./pages/admin/AdminSendPoints";
 import AdminPointDiscount from "./pages/admin/AdminPointDiscount";
 import AdminPushNotification from "./pages/admin/AdminPushNotification";
@@ -137,9 +134,6 @@ function Router() {
           <Route path="/admin/traffic" component={AdminTraffic} />
           <Route path="/admin/logs" component={AdminLogs} />
           <Route path="/admin/messages" component={AdminMessages} />
-          <Route path="/admin/offerwall-rates" component={AdminOfferwallRates} />
-          <Route path="/admin/networks" component={AdminNetworks} />
-          <Route path="/admin/live-offers" component={AdminLiveOffers} />
           <Route path="/admin/send-points" component={AdminSendPoints} />
           <Route path="/admin/point-discount" component={AdminPointDiscount} />
           <Route path="/admin/push-notifications" component={AdminPushNotification} />

@@ -11,11 +11,9 @@ import { useAuth } from "@workspace/replit-auth-web";
 import { motion, AnimatePresence } from "framer-motion";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
-import playtimeLogo from "@assets/logo_white_1774247093763.png";
-import zadflyLogo from "@assets/OfferwallFrameLogo1_1774306306631.png";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { flexwall: boolean; playtime: boolean; adtowall: boolean; zadfly: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; taskwall: boolean; upwall: boolean; ovnix: boolean; clickwall: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -23,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ flexwall: false, playtime: false, adtowall: false, zadfly: false, offery: false, pixylabs: false, adswedmedia: false, taskwall: false, upwall: false, ovnix: false, clickwall: false }));
+      .catch(() => setStatus({ adtowall: false }));
   }, []);
   return status;
 }
@@ -43,94 +41,6 @@ function useOfferwallUrls() {
       .catch(() => {});
   }, []);
   return urls;
-}
-
-interface CustomNetworkConfig {
-  iframeUrl?: string;
-  baseUrl?: string;
-  apiEndpoint?: string;
-  apiMethod?: string;
-  customHtml?: string;
-  height?: string;
-  [key: string]: unknown;
-}
-
-interface CustomNetwork {
-  id: number;
-  key: string;
-  name: string;
-  logoData: string | null;
-  accentColor: string;
-  isActive: boolean;
-  type: "iframe" | "url" | "api" | "custom";
-  config: CustomNetworkConfig;
-}
-
-function useCustomNetworks() {
-  const [networks, setNetworks] = useState<CustomNetwork[]>([]);
-  useEffect(() => {
-    fetch(`${API_BASE}/offerwall/networks`, { credentials: "include" })
-      .then(r => r.ok ? r.json() : [])
-      .then(setNetworks)
-      .catch(() => setNetworks([]));
-  }, []);
-  return networks;
-}
-
-function buildCustomPartner(net: CustomNetwork): OfferwallPartner {
-  const glowColor = net.accentColor + "55";
-  const logoNode = net.logoData ? (
-    <div className="w-full h-full flex items-center justify-center" style={{ background: net.accentColor + "22" }}>
-      <img src={net.logoData} alt={net.name} className="w-full h-full object-contain p-1.5" />
-    </div>
-  ) : (
-    <div className="w-full h-full flex items-center justify-center" style={{ background: net.accentColor + "22" }}>
-      <span className="text-2xl font-black" style={{ color: net.accentColor }}>{net.name[0]}</span>
-    </div>
-  );
-
-  const base: OfferwallPartner = {
-    id: net.key,
-    name: net.name,
-    tagline: "Earn with " + net.name,
-    accentColor: net.accentColor,
-    glowColor,
-    badgeLabel: "New",
-    badgeBg: `linear-gradient(135deg, ${net.accentColor}aa, ${net.accentColor})`,
-    badgeText: "#fff",
-    offerCount: "100+",
-    avgPayout: "$3.00+",
-    bgPattern: `linear-gradient(145deg, #0d0d0d 0%, #181818 50%, #0d0d0d 100%)`,
-    logoNode,
-    embedUrl: undefined,
-    apiEndpoint: undefined,
-    feedEndpoint: undefined,
-    openInNewTab: false,
-    setupUrl: "#",
-    envKey: net.key,
-    statusKey: "adtowall" as keyof OfferwallStatus,
-  };
-
-  const networkType = net.type ?? "iframe";
-
-  if (networkType === "api") {
-    // API-type: show offer cards fetched from backend proxy
-    return { ...base, feedEndpoint: `${API_BASE}/offerwall/custom-offers/${net.key}` };
-  }
-
-  if (networkType === "url") {
-    // URL-type: open in new tab via postback-url endpoint
-    return { ...base, apiEndpoint: `${API_BASE}/offerwall/custom/${net.key}/url`, openInNewTab: true };
-  }
-
-  if (networkType === "custom") {
-    // Custom HTML/JS: render sandboxed srcdoc iframe using stored HTML
-    const html = net.config?.customHtml ?? "";
-    return { ...base, customHtml: html };
-  }
-
-  // Default: iframe type
-  return { ...base, apiEndpoint: `${API_BASE}/offerwall/custom/${net.key}/url` };
 }
 
 const BASE = import.meta.env.BASE_URL;
@@ -869,6 +779,10 @@ function PartnerTile({ partner, userId, delay, configured, preloadedUrl }: { par
 }
 
 // ── Partner data ────────────────────────────────────────────────────────────
+// NOTE: Other offerwall networks (FlexWall, Playtime, Zadfly, Offery, Pixylabs,
+// Adswedmedia, Taskwall, UpWall, Ovnix, Clickwall, MMWall, AdToGame) were
+// removed on 2026-04-22 and will be re-integrated. Branding metadata is preserved
+// in `attached_assets/offerwall_reference/README.md`.
 function buildPartners(): OfferwallPartner[] {
   return [
     {
@@ -894,236 +808,6 @@ function buildPartners(): OfferwallPartner[] {
       envKey: "ADTOWALL_API_KEY",
       statusKey: "adtowall" as const,
     },
-    {
-      id: "pixylabs",
-      name: "Pixylabs",
-      tagline: "Creative offers, real rewards",
-      accentColor: "#f97316",
-      glowColor: "rgba(249,115,22,0.30)",
-      badgeLabel: "Hot",
-      badgeBg: "linear-gradient(135deg, #c2410c, #f97316)",
-      badgeText: "#fff",
-      offerCount: "245+",
-      avgPayout: "$4.20",
-      bgPattern: "linear-gradient(145deg, #1a0a00 0%, #2d1300 50%, #1a0a00 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
-          <img src={`${BASE}pixylabs-logo.png`} alt="Pixylabs" className="w-full h-full object-contain" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/pixylabs-url`,
-      setupUrl: "https://offerwall.pixylabs.co",
-      envKey: "PIXYLABS_APP_ID",
-      statusKey: "pixylabs" as const,
-    },
-    {
-      id: "offery",
-      name: "Offery",
-      tagline: "Surveys, installs & high-reward tasks",
-      accentColor: "#00f0c8",
-      glowColor: "rgba(0,240,200,0.30)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #00a88a, #00f0c8)",
-      badgeText: "#000",
-      offerCount: "350+",
-      avgPayout: "$5.50",
-      bgPattern: "linear-gradient(145deg, #001a16 0%, #002b22 50%, #001a16 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center bg-black rounded-lg p-2">
-          <img src={`${BASE}offery-logo.png`} alt="Offery" className="w-full h-full object-contain" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/offery-url`,
-      setupUrl: "https://offery.io",
-      envKey: "OFFERY_APP_ID",
-      statusKey: "offery" as const,
-    },
-    {
-      id: "playtime",
-      name: "Playtime Ads",
-      tagline: "Play games & earn real rewards",
-      accentColor: "#9333ea",
-      glowColor: "rgba(147,51,234,0.35)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #7c3aed, #c026d3)",
-      badgeText: "#fff",
-      offerCount: "200+",
-      avgPayout: "$3.80",
-      bgPattern: "linear-gradient(145deg, #3b1f6e 0%, #5b2d9e 50%, #3b1f6e 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center" style={{ background: "#4a2080" }}>
-          <img src={playtimeLogo} alt="Playtime Ads" className="w-full h-full object-contain p-2" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/playtime-url`,
-      setupUrl: "https://playtimeads.com",
-      envKey: "PLAYTIME_APP_ID",
-      statusKey: "playtime" as const,
-    },
-    {
-      id: "ovnix",
-      name: "Ovnix",
-      tagline: "Powerful CPA offers worldwide",
-      accentColor: "#00c4b8",
-      glowColor: "rgba(0,196,184,0.32)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #007d75, #00c4b8)",
-      badgeText: "#fff",
-      offerCount: "200+",
-      avgPayout: "$4.50",
-      bgPattern: "linear-gradient(145deg, #000d0c 0%, #001a18 50%, #000d0c 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center rounded-lg overflow-hidden" style={{ background: "#001715" }}>
-          <img src={`${BASE}ovnix-logo.png`} alt="Ovnix" className="w-4/5 h-4/5 object-contain" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/ovnix-url`,
-      setupUrl: "https://ovnix.io",
-      envKey: "OVNIX_APP_ID",
-      statusKey: "ovnix" as const,
-    },
-    {
-      id: "zadfly",
-      name: "Zadfly",
-      tagline: "Play. Earn. Fly.",
-      accentColor: "#f59e0b",
-      glowColor: "rgba(245,158,11,0.35)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #92400e, #f59e0b)",
-      badgeText: "#111",
-      offerCount: "250+",
-      avgPayout: "$4.80",
-      bgPattern: "linear-gradient(145deg, #0d0a00 0%, #1c1400 50%, #0d0a00 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center" style={{ background: "radial-gradient(circle, #1a1200 0%, #0a0800 100%)" }}>
-          <img src={zadflyLogo} alt="Zadfly" className="w-4/5 h-4/5 object-contain" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/zadfly-url`,
-      setupUrl: "https://zadfly.com",
-      envKey: "ZADFLY_API_KEY",
-      statusKey: "zadfly" as const,
-    },
-    {
-      id: "adswedmedia",
-      name: "Adswedmedia",
-      tagline: "Premium offers & high-converting campaigns",
-      accentColor: "#00aaff",
-      glowColor: "rgba(0,170,255,0.30)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #005c99, #00aaff)",
-      badgeText: "#fff",
-      offerCount: "200+",
-      avgPayout: "$4.50",
-      bgPattern: "linear-gradient(145deg, #00060f 0%, #001829 50%, #00060f 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center rounded-lg overflow-hidden" style={{ background: "#001829" }}>
-          <img src={`${BASE}adswedmedia-logo.png`} alt="Adswedmedia" className="w-full h-full object-contain p-1" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/adswedmedia-url`,
-      setupUrl: "https://adswedmedia.com",
-      envKey: "ADSWEDMEDIA_API_KEY",
-      statusKey: "adswedmedia" as const,
-    },
-    {
-      id: "taskwall",
-      name: "Taskwall",
-      tagline: "Complete tasks & earn big",
-      accentColor: "#3b82f6",
-      glowColor: "rgba(59,130,246,0.32)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #1d4ed8, #3b82f6)",
-      badgeText: "#fff",
-      offerCount: "200+",
-      avgPayout: "$4.00",
-      bgPattern: "linear-gradient(145deg, #02050f 0%, #071229 50%, #02050f 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center rounded-lg overflow-hidden" style={{ background: "#0a1628" }}>
-          <img src={`${BASE}taskwall-logo.png`} alt="Taskwall" className="w-full h-full object-contain p-1.5" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/taskwall-url`,
-      setupUrl: "https://taskwall.io",
-      envKey: "TASKWALL_APP_ID",
-      statusKey: "taskwall" as const,
-    },
-    {
-      id: "upwall",
-      name: "UpWall",
-      tagline: "Global offers, instant earnings",
-      accentColor: "#00b4ff",
-      glowColor: "rgba(0,180,255,0.30)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #0077cc, #00b4ff)",
-      badgeText: "#fff",
-      offerCount: "300+",
-      avgPayout: "$5.00",
-      bgPattern: "linear-gradient(145deg, #00080f 0%, #001a2e 50%, #00080f 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center rounded-lg overflow-hidden" style={{ background: "#0a1a2a" }}>
-          <img src={`${BASE}upwall-logo.webp`} alt="UpWall" className="w-full h-full object-contain p-1.5" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/upwall-url`,
-      setupUrl: "https://upwall.io",
-      envKey: "UPWALL_APP_ID",
-      statusKey: "upwall" as const,
-    },
-    {
-      id: "clickwall",
-      name: "Clickwall",
-      tagline: "Click, complete & earn big",
-      accentColor: "#ef4444",
-      glowColor: "rgba(239,68,68,0.32)",
-      badgeLabel: "New",
-      badgeBg: "linear-gradient(135deg, #b91c1c, #ef4444)",
-      badgeText: "#fff",
-      offerCount: "300+",
-      avgPayout: "$5.00",
-      bgPattern: "linear-gradient(145deg, #0f0404 0%, #1e0808 50%, #0f0404 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center rounded-lg overflow-hidden" style={{ background: "#111" }}>
-          <img src={`${BASE}clickwall-logo.png`} alt="Clickwall" className="w-full h-full object-contain p-1.5" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/clickwall-url`,
-      setupUrl: "https://clickwall.net",
-      envKey: "CLICKWALL_APP_ID",
-      statusKey: "clickwall" as const,
-    },
-    {
-      id: "flexwall",
-      name: "FlexWall",
-      tagline: "Flexible rewards, your way",
-      accentColor: "#ffcc00",
-      glowColor: "rgba(255,204,0,0.30)",
-      badgeLabel: "Hot",
-      badgeBg: "linear-gradient(135deg, #b8860b, #ffcc00)",
-      badgeText: "#111",
-      offerCount: "300+",
-      avgPayout: "$5.20",
-      bgPattern: "linear-gradient(145deg, #111008 0%, #1e1800 50%, #111008 100%)",
-      logoNode: (
-        <div className="w-full h-full flex items-center justify-center" style={{ background: "#111" }}>
-          <img src={`${BASE}flexwall-logo.png`} alt="FlexWall" className="w-full h-full object-contain p-1.5" />
-        </div>
-      ),
-      embedUrl: undefined,
-      apiEndpoint: `${API_BASE}/offerwall/flexwall-url`,
-      setupUrl: "https://flexwall.io",
-      envKey: "FLEXWALL_API_KEY",
-      statusKey: "flexwall" as const,
-    },
   ];
 }
 
@@ -1135,8 +819,6 @@ export default function Offers() {
   const { user } = useAuth();
   const allBuiltInPartners = buildPartners();
   const offerwallStatus = useOfferwallStatus();
-  const customNetworks = useCustomNetworks();
-  const customPartners = customNetworks.map(buildCustomPartner);
   // Batch-prefetch all offerwall URLs at mount — tiles receive pre-resolved URLs
   // so there's zero fetch delay when the user taps any tile.
   const preloadedUrls = useOfferwallUrls();
@@ -1198,16 +880,6 @@ export default function Offers() {
                 userId={user?.id}
                 delay={i * 0.08}
                 configured={offerwallStatus ? offerwallStatus[p.statusKey] : undefined}
-                preloadedUrl={preloadedUrls[p.id]}
-              />
-            ))}
-            {customPartners.map((p, i) => (
-              <PartnerTile
-                key={p.id}
-                partner={p}
-                userId={user?.id}
-                delay={(builtInPartners.length + i) * 0.08}
-                configured={true}
                 preloadedUrl={preloadedUrls[p.id]}
               />
             ))}

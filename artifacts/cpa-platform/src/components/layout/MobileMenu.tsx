@@ -81,7 +81,6 @@ const NAV_ITEMS = [
 const PRIORITY_ADMIN_ITEMS = [
   { label: "Overview",    href: "/admin",              icon: LineChart,   color: "#a78bfa" },
   { label: "Withdrawals", href: "/admin/withdrawals",  icon: ListOrdered, color: "#f87171" },
-  { label: "Live Offers", href: "/admin/live-offers",  icon: Flame,       color: "#fb923c" },
 ];
 
 const OTHER_ADMIN_ITEMS = [
@@ -92,8 +91,6 @@ const OTHER_ADMIN_ITEMS = [
   { label: "Traffic",            href: "/admin/traffic",            icon: BarChart3    },
   { label: "Messages",           href: "/admin/messages",           icon: MessageSquare},
   { label: "System Logs",        href: "/admin/logs",               icon: ScrollText   },
-  { label: "Offerwall Rates",    href: "/admin/offerwall-rates",    icon: Percent      },
-  { label: "Networks",           href: "/admin/networks",           icon: Globe        },
   { label: "Send Points",        href: "/admin/send-points",        icon: Coins        },
   { label: "Point Discount",     href: "/admin/point-discount",     icon: Tag          },
   { label: "Push Notifications", href: "/admin/push-notifications", icon: Bell         },
