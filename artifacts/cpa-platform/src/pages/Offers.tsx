@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; upwall: boolean; playtime: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; upwall: boolean; playtime: boolean; clickwall: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false, taskwall: false, upwall: false, playtime: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false, taskwall: false, upwall: false, playtime: false, clickwall: false }));
   }, []);
   return status;
 }
@@ -1015,6 +1015,35 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://playtimeads.com",
       envKey: "PLAYTIME_APP_ID",
       statusKey: "playtime" as const,
+    },
+    {
+      id: "clickwall",
+      name: "ClickWall",
+      tagline: "One click. Real cash.",
+      accentColor: "#f97316",
+      glowColor: "rgba(249,115,22,0.30)",
+      badgeLabel: "Live",
+      badgeBg: "linear-gradient(135deg, #c2410c, #f97316)",
+      badgeText: "#fff",
+      offerCount: "180+",
+      avgPayout: "$2.50",
+      bgPattern: "linear-gradient(145deg, #1f0a00 0%, #331305 50%, #1f0a00 100%)",
+      logoNode: (
+        <div
+          className="w-full h-full flex items-center justify-center rounded-2xl p-1"
+          style={{
+            background: "radial-gradient(circle at 30% 30%, #fed7aa 0%, #fb923c 55%, #ea580c 100%)",
+            boxShadow: "inset 0 0 0 1px rgba(254,215,170,0.55), 0 6px 14px rgba(249,115,22,0.45)",
+          }}
+        >
+          <img src={`${BASE}clickwall-logo.png`} alt="ClickWall" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/clickwall-url`,
+      setupUrl: "https://clickwall.net",
+      envKey: "CLICKWALL_APP_ID",
+      statusKey: "clickwall" as const,
     },
   ];
 }

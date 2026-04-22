@@ -1,4 +1,4 @@
-modules = ["nodejs-24"]
+modules = ["nodejs-24", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -54,3 +54,6 @@ ADSWEDMEDIA_SECRET_KEY = "vP6hP6p4jYdKcdJ"
 OVNIX_PUBLISHER_KEY = "36A8450D53DDF8FACC6A"
 ZADFLY_API_KEY = "EG03BZmsc8MBhDTFgI8v"
 ZADFLY_SECRET_KEY = "4nnD4KG9kHslErc"
+
+[nix]
+channel = "stable-25_05"

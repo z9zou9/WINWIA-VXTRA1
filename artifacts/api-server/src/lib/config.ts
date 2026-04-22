@@ -40,8 +40,11 @@ export async function loadConfig(): Promise<void> {
 
     for (const key of SETTING_KEYS) {
       const dbVal = dbMap.get(key);
-      if (dbVal && typeof dbVal === "string" && dbVal.length > 0) {
-        store[key] = dbVal;
+      // jsonb values may come back as string OR number (numeric-looking strings
+      // can be coerced by some drivers) — coerce to string for consistency.
+      const asStr = (dbVal === null || dbVal === undefined) ? "" : String(dbVal);
+      if (asStr.length > 0) {
+        store[key] = asStr;
       } else {
         const envVal = process.env[key];
         if (envVal && envVal.length > 0) {
