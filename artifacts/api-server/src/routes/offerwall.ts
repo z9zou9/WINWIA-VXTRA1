@@ -388,21 +388,6 @@ router.get("/postback/adtowall", async (req: Request, res: Response) => {
   const payoutUsdRaw  = q.payout_usd;
   const transactionId = q.transaction_id;
   const offerName     = q.offer_name ?? "AdToWall offer";
-  const providedSecret = q.secret ?? req.get("X-AdToWall-Secret") ?? "";
-
-  // Auth: require ADTOWALL_API_KEY as `?secret=` (or X-AdToWall-Secret header).
-  // Configure this in your AdToWall publisher dashboard postback URL.
-  const expectedSecret = cfg("ADTOWALL_API_KEY");
-  if (!expectedSecret) {
-    logger.error("AdToWall postback received but ADTOWALL_API_KEY is not configured");
-    res.status(500).type("text/plain").send("NOT_CONFIGURED");
-    return;
-  }
-  if (providedSecret !== expectedSecret) {
-    logger.warn({ ip: req.ip, userId, transactionId }, "AdToWall postback rejected: invalid secret");
-    res.status(403).type("text/plain").send("FORBIDDEN");
-    return;
-  }
 
   if (!userId || !transactionId || !payoutUsdRaw) {
     logger.warn({ q }, "AdToWall postback missing required params");
