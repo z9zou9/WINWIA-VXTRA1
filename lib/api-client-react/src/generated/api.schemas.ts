@@ -455,6 +455,43 @@ export interface AdminConversionListResponse {
   limit: number;
 }
 
+export type ManualRefundRequestMode =
+  (typeof ManualRefundRequestMode)[keyof typeof ManualRefundRequestMode];
+
+export const ManualRefundRequestMode = {
+  add: "add",
+  remove: "remove",
+} as const;
+
+export interface ManualRefundRequest {
+  /** Email or wallet address */
+  lookup: string;
+  mode: ManualRefundRequestMode;
+  /** Positive USD amount */
+  amountUsd: number;
+  note?: string | null;
+}
+
+export type ManualRefundResponseUser = {
+  id: string;
+  email?: string | null;
+};
+
+export type ManualRefundResponseMode =
+  (typeof ManualRefundResponseMode)[keyof typeof ManualRefundResponseMode];
+
+export const ManualRefundResponseMode = {
+  add: "add",
+  remove: "remove",
+} as const;
+
+export interface ManualRefundResponse {
+  user: ManualRefundResponseUser;
+  mode: ManualRefundResponseMode;
+  amountUsd: number;
+  newBalance: number;
+}
+
 export interface LiveCompletionItem {
   id: number;
   offerTitle: string;

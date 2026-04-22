@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import {
   Home, Gift, Activity, CreditCard, User, Bell,
   ShieldAlert, Users, Briefcase, LineChart, ListOrdered,
-  LogOut, ScrollText, BarChart3, MessageSquare, Percent, Globe, Coins, Tag, Flame, Ban, Ticket, Swords,
+  LogOut, ScrollText, BarChart3, MessageSquare, Percent, Globe, Coins, Tag, Flame, Ban, Ticket, Swords, RotateCcw,
   ChevronDown,
 } from "lucide-react";
 import { useAuth } from "@workspace/replit-auth-web";
@@ -84,6 +84,7 @@ const OTHER_ADMIN_ITEMS = [
   { label: "Point Discount", href: "/admin/point-discount",  icon: Tag        },
   { label: "Push Notifications", href: "/admin/push-notifications", icon: Bell },
   { label: "Banned Wallets",    href: "/admin/banned-wallets",      icon: Ban  },
+  { label: "Manual Refund",     href: "/admin/manual-refund",        icon: RotateCcw },
   { label: "Coupons",           href: "/admin/coupons",              icon: Ticket },
   { label: "Clans",             href: "/admin/clans",                icon: Swords },
 ];

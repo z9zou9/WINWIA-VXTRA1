@@ -4,7 +4,7 @@ import {
   Home, Gift, CreditCard, User, Activity, X,
   LineChart, Users, Briefcase, ListOrdered, ShieldAlert,
   BarChart3, MessageSquare, ScrollText, Percent, Globe, Coins, Flame, Bell,
-  Tag, Ban, Ticket, Swords, ChevronDown,
+  Tag, Ban, Ticket, Swords, ChevronDown, RotateCcw,
 } from "lucide-react";
 import { useAuth } from "@workspace/replit-auth-web";
 import { useTheme } from "@/lib/theme";
@@ -96,6 +96,7 @@ const OTHER_ADMIN_ITEMS = [
   { label: "Point Discount",     href: "/admin/point-discount",     icon: Tag          },
   { label: "Push Notifications", href: "/admin/push-notifications", icon: Bell         },
   { label: "Banned Wallets",     href: "/admin/banned-wallets",     icon: Ban          },
+  { label: "Manual Refund",      href: "/admin/manual-refund",      icon: RotateCcw    },
   { label: "Coupons",            href: "/admin/coupons",            icon: Ticket       },
   { label: "Clans",              href: "/admin/clans",              icon: Swords       },
 ];

@@ -529,6 +529,112 @@ router.get("/admin/conversions", async (req: Request, res: Response) => {
 });
 
 
+// ── Manual Refund / Credit Adjustment ───────────────────────────────────────
+// Find a user by email OR by wallet address (matched against any prior
+// withdrawal address) and add or remove USD credits. Writes admin audit log
+// and notifies the user.
+router.post("/admin/manual-refund", async (req: Request, res: Response) => {
+  const adminUser = await requireAdmin(req, res);
+  if (!adminUser) return;
+
+  const lookup    = String(req.body?.lookup ?? "").trim();
+  const mode      = String(req.body?.mode   ?? "");
+  const amountUsd = parseFloat(String(req.body?.amountUsd ?? "0"));
+  const note      = req.body?.note ? String(req.body.note) : null;
+
+  if (!lookup) {
+    res.status(400).json({ error: "Email or wallet address is required" });
+    return;
+  }
+  if (mode !== "add" && mode !== "remove") {
+    res.status(400).json({ error: "mode must be 'add' or 'remove'" });
+    return;
+  }
+  if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
+    res.status(400).json({ error: "Amount must be a positive number" });
+    return;
+  }
+
+  // Resolve target user — try email first, then any wallet address from
+  // their withdrawals history.
+  let targetUser: { id: string; email: string | null } | null = null;
+  if (lookup.includes("@")) {
+    const [u] = await db
+      .select({ id: usersTable.id, email: usersTable.email })
+      .from(usersTable)
+      .where(sql`LOWER(${usersTable.email}) = LOWER(${lookup})`)
+      .limit(1);
+    if (u) targetUser = u;
+  }
+  if (!targetUser) {
+    const rows = await db.execute(sql`
+      SELECT u.id, u.email
+      FROM withdrawals w
+      JOIN users u ON u.id = w.user_id
+      WHERE LOWER(w.address) = LOWER(${lookup})
+      LIMIT 1
+    `);
+    const r = rows.rows[0] as { id: string; email: string | null } | undefined;
+    if (r) targetUser = r;
+  }
+
+  if (!targetUser) {
+    res.status(404).json({ error: "No user found for that email or wallet address" });
+    return;
+  }
+
+  const delta = mode === "add" ? amountUsd : -amountUsd;
+
+  const [updated] = await db
+    .update(userProfilesTable)
+    .set({
+      balance: sql`${userProfilesTable.balance} + ${delta}`,
+      totalEarned: delta > 0
+        ? sql`${userProfilesTable.totalEarned} + ${delta}`
+        : userProfilesTable.totalEarned,
+    })
+    .where(
+      delta < 0
+        ? sql`${userProfilesTable.userId} = ${targetUser.id} AND CAST(${userProfilesTable.balance} AS NUMERIC) >= ${Math.abs(delta)}`
+        : eq(userProfilesTable.userId, targetUser.id)
+    )
+    .returning();
+
+  if (!updated) {
+    res.status(400).json({ error: "User profile not found or insufficient balance" });
+    return;
+  }
+
+  await db.insert(adminLogsTable).values({
+    adminId: adminUser.id,
+    action: delta > 0 ? "manual_refund_add" : "manual_refund_remove",
+    targetId: targetUser.id,
+    targetType: "user",
+    details: { amount: delta, lookup, note },
+  });
+
+  await db.insert(notificationsTable).values({
+    userId: targetUser.id,
+    title: delta > 0 ? "Credits Added" : "Credits Adjusted",
+    message: delta > 0
+      ? `An admin has added $${amountUsd.toFixed(2)} to your account.${note ? ` Note: ${note}` : ""}`
+      : `An admin has removed $${amountUsd.toFixed(2)} from your account.${note ? ` Reason: ${note}` : ""}`,
+    type: delta > 0 ? "success" : "warning",
+  });
+
+  logger.info(
+    { adminId: adminUser.id, targetUserId: targetUser.id, delta, lookup, note },
+    "Manual refund applied",
+  );
+
+  res.json({
+    user: { id: targetUser.id, email: targetUser.email },
+    mode,
+    amountUsd,
+    newBalance: parseFloat(String(updated.balance ?? "0")),
+  });
+});
+
 // ── Live Completions feed ───────────────────────────────────────────────────
 // Real-time stream of every completed offer across all networks.
 // Network is parsed from the conversion's clickId prefix

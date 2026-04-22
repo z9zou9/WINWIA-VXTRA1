@@ -662,6 +662,31 @@ paths:
         '403':
           description: Forbidden
 
+  /admin/manual-refund:
+    post:
+      tags: [Admin]
+      operationId: adminManualRefund
+      summary: Admin - manually add or remove credits for a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualRefundRequest'
+      responses:
+        '200':
+          description: Adjustment applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualRefundResponse'
+        '400':
+          description: Invalid request
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+
   /admin/live-completions:
     get:
       tags: [Admin]
@@ -1447,6 +1472,44 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    ManualRefundRequest:
+      type: object
+      required: [lookup, mode, amountUsd]
+      properties:
+        lookup:
+          type: string
+          description: Email or wallet address
+        mode:
+          type: string
+          enum: [add, remove]
+        amountUsd:
+          type: number
+          description: Positive USD amount
+        note:
+          type: string
+          nullable: true
+
+    ManualRefundResponse:
+      type: object
+      required: [user, mode, amountUsd, newBalance]
+      properties:
+        user:
+          type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+            email:
+              type: string
+              nullable: true
+        mode:
+          type: string
+          enum: [add, remove]
+        amountUsd:
+          type: number
+        newBalance:
+          type: number
 
     LiveCompletionsResponse:
       type: object

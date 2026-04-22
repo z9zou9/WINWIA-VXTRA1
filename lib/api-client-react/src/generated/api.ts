@@ -51,6 +51,8 @@ import type {
   ListOffersParams,
   LiveCompletionsResponse,
   LogoutSuccess,
+  ManualRefundRequest,
+  ManualRefundResponse,
   MobileTokenExchangeRequest,
   MobileTokenExchangeSuccess,
   Notification,
@@ -2628,6 +2630,92 @@ export function useAdminListConversions<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Admin - manually add or remove credits for a user
+ */
+export const getAdminManualRefundUrl = () => {
+  return `/api/admin/manual-refund`;
+};
+
+export const adminManualRefund = async (
+  manualRefundRequest: ManualRefundRequest,
+  options?: RequestInit,
+): Promise<ManualRefundResponse> => {
+  return customFetch<ManualRefundResponse>(getAdminManualRefundUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(manualRefundRequest),
+  });
+};
+
+export const getAdminManualRefundMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminManualRefund>>,
+    TError,
+    { data: BodyType<ManualRefundRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminManualRefund>>,
+  TError,
+  { data: BodyType<ManualRefundRequest> },
+  TContext
+> => {
+  const mutationKey = ["adminManualRefund"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminManualRefund>>,
+    { data: BodyType<ManualRefundRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return adminManualRefund(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminManualRefundMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminManualRefund>>
+>;
+export type AdminManualRefundMutationBody = BodyType<ManualRefundRequest>;
+export type AdminManualRefundMutationError = ErrorType<void>;
+
+/**
+ * @summary Admin - manually add or remove credits for a user
+ */
+export const useAdminManualRefund = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminManualRefund>>,
+    TError,
+    { data: BodyType<ManualRefundRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminManualRefund>>,
+  TError,
+  { data: BodyType<ManualRefundRequest> },
+  TContext
+> => {
+  return useMutation(getAdminManualRefundMutationOptions(options));
+};
 
 /**
  * @summary Admin - real-time list of completed offers across all networks

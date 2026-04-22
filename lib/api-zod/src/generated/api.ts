@@ -601,6 +601,26 @@ export const AdminListConversionsResponse = zod.object({
 });
 
 /**
+ * @summary Admin - manually add or remove credits for a user
+ */
+export const AdminManualRefundBody = zod.object({
+  lookup: zod.string().describe("Email or wallet address"),
+  mode: zod.enum(["add", "remove"]),
+  amountUsd: zod.number().describe("Positive USD amount"),
+  note: zod.string().nullish(),
+});
+
+export const AdminManualRefundResponse = zod.object({
+  user: zod.object({
+    id: zod.string(),
+    email: zod.string().nullish(),
+  }),
+  mode: zod.enum(["add", "remove"]),
+  amountUsd: zod.number(),
+  newBalance: zod.number(),
+});
+
+/**
  * @summary Admin - real-time list of completed offers across all networks
  */
 export const adminListLiveCompletionsQueryRangeDefault = `all`;
