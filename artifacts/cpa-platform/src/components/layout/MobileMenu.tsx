@@ -393,9 +393,13 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
                 }}
               >
                 <ShieldAlert className="w-4 h-4 text-red-400" />
+                {/* Animated pulsing badge on the collapsed Admin Panel toggle */}
                 {pendingWithdrawals > 0 && !adminOpen && (
-                  <span className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold leading-none animate-pulse">
-                    {pendingWithdrawals > 9 ? "9+" : pendingWithdrawals}
+                  <span className="absolute -top-1 -right-1 flex items-center justify-center">
+                    <span className="absolute inline-flex h-4 w-4 rounded-full bg-red-500 opacity-75 animate-ping" />
+                    <span className="relative flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold leading-none">
+                      {pendingWithdrawals > 9 ? "9+" : pendingWithdrawals}
+                    </span>
                   </span>
                 )}
               </span>
@@ -431,6 +435,7 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
                         location === item.href ||
                         (item.href !== "/admin" && location.startsWith(item.href));
                       const badge = item.href === "/admin/withdrawals" ? pendingWithdrawals : 0;
+                      const hasAlert = badge > 0;
                       return (
                         <Link
                           key={item.href}
@@ -438,33 +443,43 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
                           onClick={onClose}
                           className="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all active:scale-[0.97]"
                           style={{
-                            background: isActive
-                              ? `${item.color}18`
-                              : isGlass ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.04)",
-                            border: isActive
-                              ? `1px solid ${item.color}35`
-                              : isGlass ? "1px solid rgba(255,255,255,0.12)" : "1px solid rgba(255,255,255,0.05)",
+                            background: hasAlert
+                              ? "rgba(239,68,68,0.12)"
+                              : isActive
+                                ? `${item.color}18`
+                                : isGlass ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.04)",
+                            border: hasAlert
+                              ? "1px solid rgba(239,68,68,0.45)"
+                              : isActive
+                                ? `1px solid ${item.color}35`
+                                : isGlass ? "1px solid rgba(255,255,255,0.12)" : "1px solid rgba(255,255,255,0.05)",
+                            animation: hasAlert ? "winwiAlertPulse 1.6s ease-in-out infinite" : undefined,
                           }}
                         >
                           <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                             style={{
-                              background: `${item.color}15`,
-                              border: `1px solid ${item.color}30`,
-                              boxShadow: isActive ? `0 0 12px ${item.color}50` : "none",
+                              background: hasAlert ? "rgba(239,68,68,0.20)" : `${item.color}15`,
+                              border: `1px solid ${hasAlert ? "rgba(239,68,68,0.45)" : `${item.color}30`}`,
+                              boxShadow: hasAlert
+                                ? "0 0 14px rgba(239,68,68,0.55)"
+                                : isActive ? `0 0 12px ${item.color}50` : "none",
                             }}
                           >
-                            <item.icon className="w-4 h-4" style={{ color: item.color }} />
+                            <item.icon className="w-4 h-4" style={{ color: hasAlert ? "#fca5a5" : item.color }} />
                           </span>
                           <span className="font-semibold text-sm flex-1"
-                            style={{ color: isActive ? item.color : isGlass ? "rgba(30,41,59,0.75)" : "rgba(255,255,255,0.75)" }}>
+                            style={{ color: hasAlert ? "#fca5a5" : isActive ? item.color : isGlass ? "rgba(30,41,59,0.75)" : "rgba(255,255,255,0.75)" }}>
                             {item.label}
                           </span>
-                          {badge > 0 && (
-                            <span className="flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none animate-pulse">
-                              {badge > 99 ? "99+" : badge}
+                          {hasAlert && (
+                            <span className="relative flex items-center justify-center shrink-0">
+                              <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping" />
+                              <span className="relative flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-500 text-white text-[11px] font-extrabold leading-none ring-2 ring-red-500/40">
+                                {badge > 99 ? "99+" : badge}
+                              </span>
                             </span>
                           )}
-                          {isActive && badge === 0 && (
+                          {isActive && !hasAlert && (
                             <div className="w-1.5 h-5 rounded-full" style={{ background: item.color, boxShadow: `0 0 8px ${item.color}` }} />
                           )}
                         </Link>

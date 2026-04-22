@@ -209,40 +209,57 @@ function PriorityLink({ item, location, badge }: { item: PlainItem; location: st
 
   const cfg = PRIORITY_COLORS[item.href] ?? { color: "#94a3b8", bg: "transparent", border: "transparent" };
 
+  const hasAlert = badge != null && badge > 0;
+
   return (
     <Link
       href={item.href}
-      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-150 group"
+      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-150 group relative overflow-hidden"
       style={{
-        background: isActive ? cfg.bg : "transparent",
-        border: isActive ? `1px solid ${cfg.border}` : "1px solid transparent",
+        background: hasAlert
+          ? "rgba(239,68,68,0.10)"
+          : isActive ? cfg.bg : "transparent",
+        border: hasAlert
+          ? "1px solid rgba(239,68,68,0.45)"
+          : isActive ? `1px solid ${cfg.border}` : "1px solid transparent",
+        boxShadow: hasAlert
+          ? "0 0 0 0 rgba(239,68,68,0.55)"
+          : undefined,
+        animation: hasAlert ? "winwiAlertPulse 1.6s ease-in-out infinite" : undefined,
       }}
     >
       <span
-        className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-all duration-150"
+        className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-all duration-150 relative"
         style={{
-          background: isActive ? cfg.bg : "transparent",
-          border: `1px solid ${isActive ? cfg.border : "transparent"}`,
+          background: hasAlert
+            ? "rgba(239,68,68,0.18)"
+            : isActive ? cfg.bg : "transparent",
+          border: `1px solid ${hasAlert ? "rgba(239,68,68,0.45)" : isActive ? cfg.border : "transparent"}`,
         }}
       >
         <item.icon
           style={{
             width: 14, height: 14,
-            color: isActive ? cfg.color : "hsl(var(--muted-foreground))",
-            filter: isActive ? `drop-shadow(0 0 4px ${cfg.color})` : "none",
+            color: hasAlert ? "#fca5a5" : isActive ? cfg.color : "hsl(var(--muted-foreground))",
+            filter: hasAlert
+              ? "drop-shadow(0 0 6px rgba(248,113,113,0.85))"
+              : isActive ? `drop-shadow(0 0 4px ${cfg.color})` : "none",
             transition: "all 0.15s",
           }}
         />
       </span>
       <span
         className="font-semibold flex-1 truncate transition-colors duration-150"
-        style={{ color: isActive ? cfg.color : undefined }}
+        style={{ color: hasAlert ? "#fca5a5" : isActive ? cfg.color : undefined }}
       >
         {item.label}
       </span>
-      {badge != null && badge > 0 && (
-        <span className="flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none animate-pulse">
-          {badge > 99 ? "99+" : badge}
+      {hasAlert && (
+        <span className="relative flex items-center justify-center shrink-0">
+          <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping" />
+          <span className="relative flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold leading-none ring-2 ring-red-500/40">
+            {badge > 99 ? "99+" : badge}
+          </span>
         </span>
       )}
     </Link>
@@ -389,8 +406,11 @@ export function Sidebar() {
                 <span className="relative flex items-center justify-center w-6 h-6">
                   <ShieldAlert className="w-3.5 h-3.5 text-red-400" />
                   {pendingWithdrawals > 0 && !adminOpen && (
-                    <span className="absolute -top-1 -right-1 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-red-500 text-white text-[8px] font-bold leading-none animate-pulse">
-                      {pendingWithdrawals > 9 ? "9+" : pendingWithdrawals}
+                    <span className="absolute -top-1 -right-1 flex items-center justify-center">
+                      <span className="absolute inline-flex h-3.5 w-3.5 rounded-full bg-red-500 opacity-75 animate-ping" />
+                      <span className="relative flex items-center justify-center w-3.5 h-3.5 rounded-full bg-red-500 text-white text-[8px] font-bold leading-none">
+                        {pendingWithdrawals > 9 ? "9+" : pendingWithdrawals}
+                      </span>
                     </span>
                   )}
                 </span>
@@ -398,8 +418,11 @@ export function Sidebar() {
                   Admin Panel
                 </span>
                 {pendingWithdrawals > 0 && adminOpen && (
-                  <span className="flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">
-                    {pendingWithdrawals > 99 ? "99+" : pendingWithdrawals}
+                  <span className="relative flex items-center justify-center shrink-0">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping" />
+                    <span className="relative flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold leading-none ring-2 ring-red-500/40">
+                      {pendingWithdrawals > 99 ? "99+" : pendingWithdrawals}
+                    </span>
                   </span>
                 )}
                 <ChevronDown
