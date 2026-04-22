@@ -559,7 +559,18 @@ router.get("/admin/live-completions", async (req: Request, res: Response) => {
       clickId:    conversionsTable.clickId,
       userId:     conversionsTable.userId,
       userEmail:  usersTable.email,
-      offerTitle: offersTable.title,
+      // Prefer the internal offer title; for external offerwall conversions
+      // (no internal offer row) fall back to the various offer-name keys
+      // that different networks store in postback_data.
+      offerTitle: sql<string>`COALESCE(
+        ${offersTable.title},
+        ${conversionsTable.postbackData}->>'offer_name',
+        ${conversionsTable.postbackData}->>'offername',
+        ${conversionsTable.postbackData}->>'OFFER_NAME',
+        ${conversionsTable.postbackData}->>'offer_title',
+        ${conversionsTable.postbackData}->>'name',
+        'Unknown Offer'
+      )`,
       postbackData: conversionsTable.postbackData,
       amount:     conversionsTable.amount,
       createdAt:  conversionsTable.createdAt,
@@ -596,7 +607,7 @@ router.get("/admin/live-completions", async (req: Request, res: Response) => {
           : (typeof pdata.source === "string" ? (pdata.source as string) : "unknown");
       return {
         id:         c.id,
-        offerTitle: c.offerTitle ?? "Unknown Offer",
+        offerTitle: c.offerTitle || "Unknown Offer",
         userId:     c.userId,
         userEmail:  c.userEmail ?? null,
         network,
