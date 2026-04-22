@@ -37,3 +37,5 @@ externalPort = 3000
 NEON_DATABASE_URL = "postgresql://neondb_owner:npg_nUYo8vC5jfpZ@ep-muddy-scene-ams7y7wb-pooler.c-5.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
 ADTOWALL_WALL_ID = "7743"
 ADTOWALL_API_KEY = "TmSH7RRRHCE2rRrhqhbAQ"
+OFFERY_API_KEY = "h7yugn3z8283cem3pxslmiroc37wx2"
+OFFERY_SECRET_KEY = "1764b1ed8dd0e4e0114142e7a8961d67"

@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false }));
   }, []);
   return status;
 }
@@ -807,6 +807,29 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://adtowall.com",
       envKey: "ADTOWALL_API_KEY",
       statusKey: "adtowall" as const,
+    },
+    {
+      id: "offery",
+      name: "Offery",
+      tagline: "Surveys, installs & high-reward tasks",
+      accentColor: "#00f0c8",
+      glowColor: "rgba(0,240,200,0.30)",
+      badgeLabel: "New",
+      badgeBg: "linear-gradient(135deg, #00b894, #00f0c8)",
+      badgeText: "#001a16",
+      offerCount: "100+",
+      avgPayout: "$5.00",
+      bgPattern: "linear-gradient(145deg, #001a16 0%, #002b22 50%, #001a16 100%)",
+      logoNode: (
+        <div className="w-full h-full flex items-center justify-center bg-black rounded-lg p-1">
+          <img src={`${BASE}offery-logo.png`} alt="Offery" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/offery-url`,
+      setupUrl: "https://offery.io",
+      envKey: "OFFERY_API_KEY",
+      statusKey: "offery" as const,
     },
   ];
 }

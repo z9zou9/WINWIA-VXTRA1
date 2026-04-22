@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { randomBytes } from "crypto";
+import { randomBytes, createHash, timingSafeEqual } from "crypto";
 import * as https from "https";
 import * as zlib from "zlib";
 import { db, offerwallSessionsTable, conversionsTable, userProfilesTable, usersTable } from "@workspace/db";
@@ -130,8 +130,43 @@ const router: IRouter = Router();
 router.get("/offerwall/status", async (_req: Request, res: Response) => {
   res.json({
     adtowall: !!cfg("ADTOWALL_WALL_ID"),
+    offery: !!cfg("OFFERY_API_KEY"),
     _settings: {},
   });
+});
+
+// ── Offery URL endpoint ──────────────────────────────────────────────────────
+// Offery requires the user identifier to be varchar(32). Our user IDs are
+// 36-char UUIDs (with dashes), so we strip the dashes for Offery's URL — and
+// reverse the transformation when their postback returns the dash-less subId
+// so we can look the user up by their real ID.
+function offeryUserId(rawUserId: string): string {
+  return rawUserId.replace(/-/g, "");
+}
+
+// Reconstruct a standard UUID (8-4-4-4-12) from a 32-char hex string. If the
+// input doesn't look like a stripped UUID, return it unchanged (so non-UUID
+// IDs still work).
+function unpackOfferyUserId(subId: string): string {
+  if (/^[0-9a-fA-F]{32}$/.test(subId)) {
+    return `${subId.slice(0, 8)}-${subId.slice(8, 12)}-${subId.slice(12, 16)}-${subId.slice(16, 20)}-${subId.slice(20)}`;
+  }
+  return subId;
+}
+
+router.get("/offerwall/offery-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const apiKey = cfg("OFFERY_API_KEY");
+  if (!apiKey) {
+    res.status(503).json({ error: "Offery not configured" });
+    return;
+  }
+  const url = `https://offery.io/offerwall/${apiKey}/${offeryUserId(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "offery");
+  res.json({ url });
 });
 
 // ── AdToWall per-user HTML cache ──────────────────────────────────────────────
@@ -363,13 +398,18 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
     urls.adtowall = adtowallWallId.startsWith("http://") || adtowallWallId.startsWith("https://")
       ? adtowallWallId.replace(/\/[^/]*$/, `/${userId}`)
       : `https://adtowall.com/${adtowallWallId}/${userId}`;
+  }
+
+  const offeryApiKey = cfg("OFFERY_API_KEY");
+  if (offeryApiKey) {
+    urls.offery = `https://offery.io/offerwall/${offeryApiKey}/${offeryUserId(String(req.user.id))}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -449,6 +489,136 @@ router.get("/postback/adtowall", async (req: Request, res: Response) => {
   } catch (err) {
     logger.error({ err, userId, transactionId }, "AdToWall postback failed");
     res.status(500).type("text/plain").send("ERROR");
+  }
+});
+
+// ── Offery Postback ──────────────────────────────────────────────────────────
+// Offery sends an HTTP POST with form-encoded params:
+//   subId, transId, offer_id, offer_name, offer_type, reward, reward_name,
+//   reward_value, payout (USD), userIp, country, status (1=credit, 2=chargeback),
+//   debug (1=test, 0=live), signature = md5(subId + transId + reward + SECRET_KEY)
+// We dedupe by transId (clickId "offery:<tx>"), credit USD `payout` on status=1,
+// debit on status=2 (floor at 0), skip when debug=1, and must echo "ok".
+router.post("/postback/offery", async (req: Request, res: Response) => {
+  // Body parsed by upstream middleware (form-urlencoded / multipart / JSON / text).
+  const body = (req.body ?? {}) as Record<string, string | undefined>;
+  const params: Record<string, string | undefined> = { ...req.query as Record<string, string | undefined>, ...body };
+
+  const subId       = params.subId;
+  const transId     = params.transId;
+  const rewardRaw   = params.reward;
+  const payoutRaw   = params.payout;
+  const status      = params.status;
+  const debug       = params.debug;
+  const signature   = params.signature;
+  const offerName   = params.offer_name ?? "Offery offer";
+
+  if (!subId || !transId || rewardRaw == null || payoutRaw == null || !signature || !status) {
+    logger.warn({ params }, "Offery postback missing required params");
+    res.status(400).type("text/plain").send("ERROR: missing params");
+    return;
+  }
+  if (subId.length > 255 || transId.length > 120) {
+    res.status(400).type("text/plain").send("ERROR: param too long");
+    return;
+  }
+
+  const secret = cfg("OFFERY_SECRET_KEY");
+  if (!secret) {
+    logger.error("Offery postback received but OFFERY_SECRET_KEY not configured");
+    res.status(503).type("text/plain").send("ERROR: not configured");
+    return;
+  }
+
+  // Verify signature: md5(subId + transId + reward + SECRET_KEY)
+  const expected = createHash("md5").update(subId + transId + rewardRaw + secret).digest("hex");
+  const got = signature.toLowerCase();
+  let sigOk = false;
+  try {
+    sigOk = expected.length === got.length &&
+      timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(got, "hex"));
+  } catch {
+    sigOk = false;
+  }
+  if (!sigOk) {
+    logger.warn({ subId, transId }, "Offery postback signature mismatch");
+    res.status(401).type("text/plain").send("ERROR: signature mismatch");
+    return;
+  }
+
+  const payoutUsd = Number(payoutRaw);
+  if (!isFinite(payoutUsd) || payoutUsd < 0) {
+    logger.warn({ payoutRaw }, "Offery postback invalid payout");
+    res.status(400).type("text/plain").send("ERROR: bad payout");
+    return;
+  }
+
+  // Test postbacks: log and respond ok, but do not credit.
+  if (debug === "1") {
+    logger.info({ subId, transId, payoutUsd, status, offerName }, "Offery test postback (debug=1) — not credited");
+    res.type("text/plain").send("ok");
+    return;
+  }
+
+  const clickId = `offery:${transId}`;
+  // Offery returns the dash-less user id we sent them; reconstruct the dashed
+  // UUID to look the user up in our DB.
+  const lookupUserId = unpackOfferyUserId(subId);
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, lookupUserId));
+    if (!user) {
+      logger.warn({ subId, lookupUserId, transId }, "Offery postback for unknown user");
+      res.status(404).type("text/plain").send("ERROR: user not found");
+      return;
+    }
+
+    const isChargeback = status === "2";
+    const signedAmount = isChargeback ? -payoutUsd : payoutUsd;
+
+    const result = await db.transaction(async (tx) => {
+      // Atomic dedup. Store as positive for credit, negative for chargeback.
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId: lookupUserId,
+        amount: String(signedAmount),
+        status: isChargeback ? "chargeback" : "completed",
+        postbackData: { ...params, source: "offery" },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return { credited: false, applied: 0 };
+
+      if (payoutUsd === 0) return { credited: true, applied: 0 };
+
+      // Ensure profile row exists with zero values so the UPDATE always
+      // applies exactly one increment (avoids double-credit on first conv).
+      await tx.insert(userProfilesTable)
+        .values({ userId: lookupUserId, balance: "0", totalEarned: "0" })
+        .onConflictDoNothing();
+
+      if (isChargeback) {
+        // Floor balance at 0; do NOT subtract from totalEarned (preserve lifetime).
+        await tx.update(userProfilesTable).set({
+          balance: sql`GREATEST(${userProfilesTable.balance}::numeric - ${payoutUsd}, 0)`,
+        }).where(eq(userProfilesTable.userId, lookupUserId));
+      } else {
+        await tx.update(userProfilesTable).set({
+          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+        }).where(eq(userProfilesTable.userId, lookupUserId));
+      }
+      return { credited: true, applied: signedAmount };
+    });
+
+    logger.info({ subId, lookupUserId, transId, payoutUsd, isChargeback, offerName, ...result },
+      result.credited
+        ? (isChargeback ? "Offery chargeback applied" : "Offery conversion credited")
+        : "Offery postback duplicate (already processed)");
+    res.type("text/plain").send("ok");
+  } catch (err) {
+    logger.error({ err, subId, transId }, "Offery postback failed");
+    res.status(500).type("text/plain").send("ERROR: internal");
   }
 });
 
