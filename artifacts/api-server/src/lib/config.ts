@@ -3,7 +3,8 @@ import { platformSettingsTable } from "@workspace/db/schema";
 import { logger } from "./logger.js";
 
 const SETTING_KEYS = [
-  "ADSWEDMEDIA_API_KEY",
+  "ADSWEDMEDIA_PUBLIC_KEY",
+  "ADSWEDMEDIA_SECRET_KEY",
   "ADTOWALL_WALL_ID",
   "ADTOWALL_API_KEY",
   "OFFERY_API_KEY",

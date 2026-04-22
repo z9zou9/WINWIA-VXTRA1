@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false }));
   }, []);
   return status;
 }
@@ -853,6 +853,29 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://pixylabs.co",
       envKey: "PIXYLABS_PUBLISHER_ID",
       statusKey: "pixylabs" as const,
+    },
+    {
+      id: "adswedmedia",
+      name: "AdSwedMedia",
+      tagline: "Brand campaigns, global reach",
+      accentColor: "#3b82f6",
+      glowColor: "rgba(59,130,246,0.30)",
+      badgeLabel: "Premium",
+      badgeBg: "linear-gradient(135deg, #2563eb, #3b82f6)",
+      badgeText: "#fff",
+      offerCount: "300+",
+      avgPayout: "$3.80",
+      bgPattern: "linear-gradient(145deg, #00091a 0%, #001633 50%, #00091a 100%)",
+      logoNode: (
+        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+          <img src={`${BASE}adswedmedia-logo.png`} alt="AdSwedMedia" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/adswedmedia-url`,
+      setupUrl: "https://adswedmedia.com",
+      envKey: "ADSWEDMEDIA_PUBLIC_KEY",
+      statusKey: "adswedmedia" as const,
     },
   ];
 }

@@ -132,8 +132,26 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     adtowall: !!cfg("ADTOWALL_WALL_ID"),
     offery: !!cfg("OFFERY_API_KEY"),
     pixylabs: !!cfg("PIXYLABS_PUBLISHER_ID"),
+    adswedmedia: !!cfg("ADSWEDMEDIA_PUBLIC_KEY"),
     _settings: {},
   });
+});
+
+// ── AdSwedMedia URL endpoint ────────────────────────────────────────────────
+// Hosted offerwall: https://adswedmedia.com/offer/[PUBLIC_KEY]/[USER_ID]
+router.get("/offerwall/adswedmedia-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const publicKey = cfg("ADSWEDMEDIA_PUBLIC_KEY");
+  if (!publicKey) {
+    res.status(503).json({ error: "AdSwedMedia not configured" });
+    return;
+  }
+  const url = `https://adswedmedia.com/offer/${encodeURIComponent(publicKey)}/${encodeURIComponent(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "adswedmedia");
+  res.json({ url });
 });
 
 // ── Pixylabs URL endpoint ────────────────────────────────────────────────────
@@ -416,7 +434,7 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
@@ -433,6 +451,11 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const pixylabsPublisherId = cfg("PIXYLABS_PUBLISHER_ID");
   if (pixylabsPublisherId) {
     urls.pixylabs = `https://offerwall.pixylabs.co/${encodeURIComponent(pixylabsPublisherId)}?uid=${userId}`;
+  }
+
+  const adswedPublicKey = cfg("ADSWEDMEDIA_PUBLIC_KEY");
+  if (adswedPublicKey) {
+    urls.adswedmedia = `https://adswedmedia.com/offer/${encodeURIComponent(adswedPublicKey)}/${userId}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -716,6 +739,108 @@ router.get("/postback/pixylabs", async (req: Request, res: Response) => {
     res.type("text/plain").send("OK");
   } catch (err) {
     logger.error({ err, userId, txid }, "Pixylabs postback failed");
+    res.status(500).type("text/plain").send("ERROR");
+  }
+});
+
+// ── AdSwedMedia Postback ────────────────────────────────────────────────────
+// AdSwedMedia sends GET to /api/postback/adswedmedia with params:
+//   subId, transId, reward, round_reward, payout (USD), signature, status,
+//   userIp, offer_id, offer_name, country, uuid, event_id, event_name
+// Signature: MD5(subId + transId + reward + secret_key)
+// Status: "1" = credit, "2" = chargeback (subtract, floor at 0; totalEarned untouched).
+// Response: "OK" for new conversion, "DUP" for duplicate (stops their retries).
+router.get("/postback/adswedmedia", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const subId     = q.subId;
+  const transId   = q.transId;
+  const reward    = q.reward;
+  const payoutRaw = q.payout;
+  const status    = q.status ?? "1";
+  const sigParam  = q.signature;
+  const offerName = q.offer_name ?? "AdSwedMedia offer";
+  const eventId   = q.event_id;
+
+  if (!subId || !transId || reward == null || payoutRaw == null || !sigParam) {
+    logger.warn({ q }, "AdSwedMedia postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (subId.length > 255 || transId.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const secretKey = cfg("ADSWEDMEDIA_SECRET_KEY");
+  if (!secretKey) {
+    logger.error("AdSwedMedia secret key not configured");
+    res.status(503).type("text/plain").send("NOT_CONFIGURED");
+    return;
+  }
+
+  const expected = createHash("md5").update(subId + transId + reward + secretKey).digest("hex");
+  const sigBuf = Buffer.from(sigParam.toLowerCase(), "utf8");
+  const expBuf = Buffer.from(expected.toLowerCase(), "utf8");
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+    logger.warn({ subId, transId }, "AdSwedMedia postback signature mismatch");
+    res.status(401).type("text/plain").send("BAD_SIG");
+    return;
+  }
+
+  const payoutUsd = Math.abs(Number(payoutRaw));
+  if (!isFinite(payoutUsd)) {
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  // Dedupe key — include event_id when present so multi-event offers each credit independently.
+  const clickId = `adswedmedia:${transId}${eventId ? `:${eventId}` : ""}`;
+  const isChargeback = status === "2";
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, subId));
+    if (!user) {
+      logger.warn({ subId, transId }, "AdSwedMedia postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId: subId,
+        amount: String(isChargeback ? -payoutUsd : payoutUsd),
+        status: isChargeback ? "chargeback" : "completed",
+        postbackData: { ...q, source: "adswedmedia", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return "dup";
+
+      if (payoutUsd > 0) {
+        await tx.insert(userProfilesTable)
+          .values({ userId: subId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        if (isChargeback) {
+          // Floor balance at 0; never decrement totalEarned.
+          await tx.update(userProfilesTable).set({
+            balance: sql`GREATEST(${userProfilesTable.balance} - ${payoutUsd}, 0)`,
+          }).where(eq(userProfilesTable.userId, subId));
+        } else {
+          await tx.update(userProfilesTable).set({
+            balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+            totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          }).where(eq(userProfilesTable.userId, subId));
+        }
+      }
+      return "ok";
+    });
+
+    logger.info({ subId, transId, payoutUsd, isChargeback, offerName, result },
+      result === "dup" ? "AdSwedMedia postback duplicate" : "AdSwedMedia conversion processed");
+    res.type("text/plain").send(result === "dup" ? "DUP" : "OK");
+  } catch (err) {
+    logger.error({ err, subId, transId }, "AdSwedMedia postback failed");
     res.status(500).type("text/plain").send("ERROR");
   }
 });
