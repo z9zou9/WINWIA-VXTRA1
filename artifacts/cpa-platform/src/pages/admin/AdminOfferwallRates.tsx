@@ -4,10 +4,9 @@ import { Gauge, Save, RotateCcw, Info, AlertCircle, CheckCircle2 } from "lucide-
 
 const API_BASE = `${import.meta.env.BASE_URL}api`.replace(/\/+/g, "/").replace(/^\//, "/");
 
-type Rate = { offerCount: string; avgPayout: string };
-type RatesMap = Record<string, Rate>;
+type RatesMap = Record<string, number>;
 
-const PARTNER_LABELS: Record<string, { name: string; color: string }> = {
+const NETWORK_LABELS: Record<string, { name: string; color: string }> = {
   adtowall:    { name: "AdTowall",    color: "#06b6d4" },
   offery:      { name: "Offery",      color: "#00f0c8" },
   pixylabs:    { name: "Pixylabs",    color: "#f97316" },
@@ -18,12 +17,20 @@ const PARTNER_LABELS: Record<string, { name: string; color: string }> = {
   upwall:      { name: "UpWall",      color: "#22c55e" },
   playtime:    { name: "Playtime",    color: "#a855f7" },
   clickwall:   { name: "Clickwall",   color: "#f97316" },
+  flexwall:    { name: "FlexWall",    color: "#ec4899" },
+  mmwall:      { name: "MMWall",      color: "#0ea5e9" },
+  adtogame:    { name: "AdToGame",    color: "#10b981" },
 };
+
+function clampPct(v: number): number {
+  if (!isFinite(v)) return 100;
+  return Math.max(0, Math.min(100, Math.round(v * 100) / 100));
+}
 
 export default function AdminOfferwallRates() {
   const [saved, setSaved] = useState<RatesMap>({});
   const [draft, setDraft] = useState<RatesMap>({});
-  const [partnerIds, setPartnerIds] = useState<string[]>([]);
+  const [networks, setNetworks] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
@@ -33,12 +40,12 @@ export default function AdminOfferwallRates() {
     fetch(`${API_BASE}/admin/offerwall-rates`, { credentials: "include" })
       .then(async r => {
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "Failed to load rates");
-        return r.json() as Promise<{ rates: RatesMap; partnerIds: string[] }>;
+        return r.json() as Promise<{ rates: RatesMap; networks: string[] }>;
       })
       .then(data => {
         setSaved(data.rates);
         setDraft(data.rates);
-        setPartnerIds(data.partnerIds);
+        setNetworks(data.networks);
         setLoading(false);
       })
       .catch(err => {
@@ -47,34 +54,29 @@ export default function AdminOfferwallRates() {
       });
   }, []);
 
-  const isDirty = partnerIds.some(pid => {
-    const s = saved[pid]; const d = draft[pid];
-    return !s || !d || s.offerCount !== d.offerCount || s.avgPayout !== d.avgPayout;
-  });
+  const isDirty = networks.some(net => (saved[net] ?? 100) !== (draft[net] ?? 100));
 
-  function updateField(pid: string, field: keyof Rate, value: string) {
-    setDraft(prev => ({
-      ...prev,
-      [pid]: { ...(prev[pid] ?? { offerCount: "", avgPayout: "" }), [field]: value },
-    }));
+  function updateRate(net: string, value: number) {
+    setDraft(prev => ({ ...prev, [net]: clampPct(value) }));
   }
 
-  function resetRow(pid: string) {
-    setDraft(prev => ({ ...prev, [pid]: saved[pid] }));
+  function resetRow(net: string) {
+    setDraft(prev => ({ ...prev, [net]: saved[net] ?? 100 }));
+  }
+
+  function resetAll() {
+    setDraft(saved);
   }
 
   async function handleSave() {
     setSaving(true);
     setError(null);
     try {
-      // Only send rows that actually changed.
       const changed: RatesMap = {};
-      for (const pid of partnerIds) {
-        const s = saved[pid]; const d = draft[pid];
-        if (!d) continue;
-        if (!s || s.offerCount !== d.offerCount || s.avgPayout !== d.avgPayout) {
-          changed[pid] = d;
-        }
+      for (const net of networks) {
+        const s = saved[net] ?? 100;
+        const d = draft[net] ?? 100;
+        if (s !== d) changed[net] = d;
       }
       if (Object.keys(changed).length === 0) { setSaving(false); return; }
       const res = await fetch(`${API_BASE}/admin/offerwall-rates`, {
@@ -114,7 +116,7 @@ export default function AdminOfferwallRates() {
           <div className="min-w-0">
             <h1 className="text-2xl font-bold text-white truncate">Offerwall Rates</h1>
             <p className="text-sm text-white/50">
-              Edit the offer count and average payout shown on each offerwall card
+              Set the percentage of each offerwall payout that users receive
             </p>
           </div>
         </div>
@@ -126,10 +128,10 @@ export default function AdminOfferwallRates() {
         >
           <Info size={16} className="text-cyan-400 mt-0.5 shrink-0" />
           <p className="text-xs text-white/70 leading-relaxed">
-            These are display-only badges that appear on the public offerwall page. They do not change
-            actual payouts paid to users — they're marketing copy. Use short values like
-            <span className="font-mono text-white/90"> "400+"</span> or
-            <span className="font-mono text-white/90"> "$6.50"</span>.
+            Each network's percentage is applied to every postback before crediting the user. Example:
+            set <span className="font-mono text-white/90">AdToGame to 70%</span> and a $1.00 conversion
+            credits the user $0.70. Default is <span className="font-mono text-white/90">100%</span>
+            {" "}(full payout). Changes take effect immediately for all new conversions.
           </p>
         </div>
 
@@ -152,66 +154,81 @@ export default function AdminOfferwallRates() {
         )}
 
         {/* Rate rows */}
-        {!loading && partnerIds.length > 0 && (
+        {!loading && networks.length > 0 && (
           <div className="space-y-2">
-            {partnerIds.map(pid => {
-              const meta = PARTNER_LABELS[pid] ?? { name: pid, color: "#94a3b8" };
-              const d = draft[pid] ?? { offerCount: "", avgPayout: "" };
-              const s = saved[pid];
-              const rowDirty = !s || s.offerCount !== d.offerCount || s.avgPayout !== d.avgPayout;
+            {networks.map(net => {
+              const meta = NETWORK_LABELS[net] ?? { name: net, color: "#94a3b8" };
+              const d = draft[net] ?? 100;
+              const s = saved[net] ?? 100;
+              const rowDirty = s !== d;
+              const trackColor =
+                d >= 90 ? "#22c55e" :
+                d >= 60 ? "#06b6d4" :
+                d >= 30 ? "#f59e0b" :
+                "#ef4444";
               return (
                 <div
-                  key={pid}
-                  className="flex items-center gap-3 p-3 rounded-xl transition-colors"
+                  key={net}
+                  className="p-3 rounded-xl transition-colors"
                   style={{
                     background: rowDirty ? "rgba(168,85,247,0.06)" : "rgba(255,255,255,0.03)",
                     border: `1px solid ${rowDirty ? "rgba(168,85,247,0.30)" : "rgba(255,255,255,0.06)"}`,
                   }}
                 >
-                  {/* Color swatch + name */}
-                  <div className="flex items-center gap-2.5 w-32 shrink-0">
-                    <span
-                      className="w-3 h-3 rounded-full shrink-0"
-                      style={{ background: meta.color, boxShadow: `0 0 8px ${meta.color}80` }}
-                    />
-                    <span className="text-sm font-bold text-white truncate">{meta.name}</span>
-                  </div>
+                  <div className="flex items-center gap-3">
+                    {/* Color swatch + name */}
+                    <div className="flex items-center gap-2.5 w-36 shrink-0">
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ background: meta.color, boxShadow: `0 0 8px ${meta.color}80` }}
+                      />
+                      <span className="text-sm font-bold text-white truncate">{meta.name}</span>
+                    </div>
 
-                  {/* Offer count */}
-                  <div className="flex-1 min-w-0">
-                    <label className="block text-[9px] uppercase tracking-wider text-white/40 mb-1">Offer count</label>
+                    {/* Slider */}
                     <input
-                      type="text"
-                      value={d.offerCount}
-                      onChange={e => updateField(pid, "offerCount", e.target.value)}
-                      maxLength={24}
-                      placeholder="400+"
-                      className="w-full px-2.5 py-1.5 rounded-md text-sm font-mono bg-black/40 border border-white/10 text-white focus:border-cyan-400/60 focus:outline-none"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={d}
+                      onChange={e => updateRate(net, Number(e.target.value))}
+                      className="flex-1 accent-cyan-400"
+                      style={{ accentColor: trackColor }}
                     />
+
+                    {/* Number input */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.1}
+                        value={d}
+                        onChange={e => updateRate(net, Number(e.target.value))}
+                        className="w-16 px-2 py-1 rounded-md text-sm font-mono text-right bg-black/40 border border-white/10 text-white focus:border-cyan-400/60 focus:outline-none"
+                      />
+                      <span className="text-sm font-bold" style={{ color: trackColor }}>%</span>
+                    </div>
+
+                    {/* Reset */}
+                    <button
+                      onClick={() => resetRow(net)}
+                      disabled={!rowDirty}
+                      className="shrink-0 w-8 h-8 rounded-md flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      title="Reset row"
+                    >
+                      <RotateCcw size={14} />
+                    </button>
                   </div>
 
-                  {/* Avg payout */}
-                  <div className="flex-1 min-w-0">
-                    <label className="block text-[9px] uppercase tracking-wider text-white/40 mb-1">Avg payout</label>
-                    <input
-                      type="text"
-                      value={d.avgPayout}
-                      onChange={e => updateField(pid, "avgPayout", e.target.value)}
-                      maxLength={24}
-                      placeholder="$6.50"
-                      className="w-full px-2.5 py-1.5 rounded-md text-sm font-mono bg-black/40 border border-white/10 text-white focus:border-emerald-400/60 focus:outline-none"
-                    />
+                  {/* Preview line */}
+                  <div className="ml-[156px] mt-1.5 text-[10px] text-white/40 font-mono">
+                    $1.00 payout → user gets <span className="text-white/70">${(d / 100).toFixed(2)}</span>
+                    {rowDirty && (
+                      <span className="ml-2 text-purple-400">(was ${(s / 100).toFixed(2)})</span>
+                    )}
                   </div>
-
-                  {/* Reset */}
-                  <button
-                    onClick={() => resetRow(pid)}
-                    disabled={!rowDirty}
-                    className="shrink-0 w-8 h-8 rounded-md flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    title="Reset row"
-                  >
-                    <RotateCcw size={14} />
-                  </button>
                 </div>
               );
             })}
@@ -226,6 +243,13 @@ export default function AdminOfferwallRates() {
                 <CheckCircle2 size={14} /> Saved
               </div>
             )}
+            <button
+              onClick={resetAll}
+              disabled={!isDirty || saving}
+              className="px-3 py-2 rounded-xl text-xs font-bold text-white/70 hover:text-white border border-white/10 hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            >
+              Discard
+            </button>
             <button
               onClick={handleSave}
               disabled={!isDirty || saving}

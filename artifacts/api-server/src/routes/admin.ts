@@ -22,6 +22,7 @@ import {
 import { eq, count, desc, and, sql, or, ilike, inArray, gte } from "drizzle-orm";
 import { runBatchAnalysis } from "../lib/intelligence.js";
 import { sendPushToAll, sendPushToUser } from "./push.js";
+import { setOfferwallRatesCache } from "../lib/offerwallRates.js";
 
 const router: IRouter = Router();
 
@@ -1086,30 +1087,30 @@ router.put("/admin/point-discount", async (req: Request, res: Response) => {
   res.json({ discountPct: n });
 });
 
-// ── Offerwall rates (admin-editable display values shown on each partner card) ──
+// ── Offerwall rates (admin-controlled payout percentage per network) ─────────
 // Stored as a single jsonb blob under platform_settings key `offerwall_rates`.
-// Shape: { [partnerId]: { offerCount: string, avgPayout: string } }
+// Shape: { [network]: number }   where number ∈ [0, 100] is the percentage
+// of the gross postback payout that is credited to the user. Default = 100.
+// Example: 70 → user gets $0.70 for a $1.00 postback. Applied at every credit
+// point in offerwall.ts via getOfferwallRatePct().
+
 const OFFERWALL_RATES_KEY = "offerwall_rates";
-const OFFERWALL_PARTNER_IDS = [
+const OFFERWALL_NETWORKS = [
   "adtowall", "offery", "pixylabs", "adswedmedia", "ovnix",
   "zadfly", "taskwall", "upwall", "playtime", "clickwall",
+  // Planned but not yet integrated — rates are stored so they take effect
+  // automatically when the postback handlers are added.
+  "flexwall", "mmwall", "adtogame",
 ] as const;
 
-type OfferwallRate = { offerCount: string; avgPayout: string };
-type OfferwallRatesMap = Record<string, OfferwallRate>;
+type OfferwallRatesMap = Record<string, number>;
 
-const DEFAULT_RATES: OfferwallRatesMap = {
-  adtowall:    { offerCount: "400+", avgPayout: "$6.50" },
-  offery:      { offerCount: "100+", avgPayout: "$5.00" },
-  pixylabs:    { offerCount: "200+", avgPayout: "$4.20" },
-  adswedmedia: { offerCount: "300+", avgPayout: "$3.80" },
-  ovnix:       { offerCount: "150+", avgPayout: "$2.90" },
-  zadfly:      { offerCount: "400+", avgPayout: "$3.10" },
-  taskwall:    { offerCount: "250+", avgPayout: "$3.40" },
-  upwall:      { offerCount: "200+", avgPayout: "$3.20" },
-  playtime:    { offerCount: "300+", avgPayout: "$2.90" },
-  clickwall:   { offerCount: "180+", avgPayout: "$2.50" },
-};
+function clampPct(n: unknown): number | null {
+  const v = Number(n);
+  if (!isFinite(v)) return null;
+  if (v < 0 || v > 100) return null;
+  return Math.round(v * 100) / 100; // keep 2 decimals
+}
 
 async function readOfferwallRates(): Promise<OfferwallRatesMap> {
   const [row] = await db
@@ -1119,22 +1120,11 @@ async function readOfferwallRates(): Promise<OfferwallRatesMap> {
   const stored = (row?.value && typeof row.value === "object" && !Array.isArray(row.value))
     ? (row.value as Record<string, unknown>)
     : {};
-  // Merge defaults with stored — ensures every known partner has values even
-  // if admin hasn't customised them yet, and that newly added partners get a
-  // sensible default without requiring a migration.
+  // Default every known network to 100% (full payout) unless overridden.
   const result: OfferwallRatesMap = {};
-  for (const id of OFFERWALL_PARTNER_IDS) {
-    const s = stored[id];
-    const def = DEFAULT_RATES[id] ?? { offerCount: "0", avgPayout: "$0.00" };
-    if (s && typeof s === "object" && !Array.isArray(s)) {
-      const sObj = s as Record<string, unknown>;
-      result[id] = {
-        offerCount: typeof sObj.offerCount === "string" ? sObj.offerCount : def.offerCount,
-        avgPayout:  typeof sObj.avgPayout  === "string" ? sObj.avgPayout  : def.avgPayout,
-      };
-    } else {
-      result[id] = def;
-    }
+  for (const net of OFFERWALL_NETWORKS) {
+    const v = clampPct(stored[net]);
+    result[net] = v === null ? 100 : v;
   }
   return result;
 }
@@ -1142,7 +1132,7 @@ async function readOfferwallRates(): Promise<OfferwallRatesMap> {
 router.get("/admin/offerwall-rates", async (req: Request, res: Response) => {
   if (!(await requireAdmin(req, res))) return;
   const rates = await readOfferwallRates();
-  res.json({ rates, partnerIds: OFFERWALL_PARTNER_IDS });
+  res.json({ rates, networks: OFFERWALL_NETWORKS });
 });
 
 router.put("/admin/offerwall-rates", async (req: Request, res: Response) => {
@@ -1150,29 +1140,22 @@ router.put("/admin/offerwall-rates", async (req: Request, res: Response) => {
   if (!admin) return;
   const body = req.body as { rates?: unknown };
   if (!body.rates || typeof body.rates !== "object" || Array.isArray(body.rates)) {
-    res.status(400).json({ error: "rates must be an object keyed by partnerId" });
+    res.status(400).json({ error: "rates must be an object keyed by network" });
     return;
   }
   const incoming = body.rates as Record<string, unknown>;
   const current = await readOfferwallRates();
-  // Validate: only known partners, both fields must be non-empty strings <= 24 chars.
-  for (const [pid, val] of Object.entries(incoming)) {
-    if (!(OFFERWALL_PARTNER_IDS as readonly string[]).includes(pid)) {
-      res.status(400).json({ error: `Unknown partner id: ${pid}` });
+  for (const [net, val] of Object.entries(incoming)) {
+    if (!(OFFERWALL_NETWORKS as readonly string[]).includes(net)) {
+      res.status(400).json({ error: `Unknown network: ${net}` });
       return;
     }
-    if (!val || typeof val !== "object" || Array.isArray(val)) {
-      res.status(400).json({ error: `Invalid value for ${pid}` });
+    const pct = clampPct(val);
+    if (pct === null) {
+      res.status(400).json({ error: `${net}: rate must be a number between 0 and 100` });
       return;
     }
-    const v = val as Record<string, unknown>;
-    const oc = typeof v.offerCount === "string" ? v.offerCount.trim() : "";
-    const ap = typeof v.avgPayout  === "string" ? v.avgPayout.trim()  : "";
-    if (oc.length === 0 || oc.length > 24 || ap.length === 0 || ap.length > 24) {
-      res.status(400).json({ error: `${pid}: offerCount and avgPayout must be 1–24 chars` });
-      return;
-    }
-    current[pid] = { offerCount: oc, avgPayout: ap };
+    current[net] = pct;
   }
   await db
     .insert(platformSettingsTable)
@@ -1181,22 +1164,17 @@ router.put("/admin/offerwall-rates", async (req: Request, res: Response) => {
       target: platformSettingsTable.key,
       set: { value: current },
     });
+  // Refresh in-memory cache so postbacks see the new rates immediately
+  // without waiting for the next periodic reload.
+  setOfferwallRatesCache(current);
   await db.insert(adminLogsTable).values({
     adminId: admin.id,
     action: "update_offerwall_rates",
     targetType: "platform_settings",
-    details: { updated: Object.keys(incoming) },
+    details: { updated: Object.keys(incoming), rates: current },
   });
   logger.info({ updated: Object.keys(incoming), adminId: admin.id }, "Offerwall rates updated");
   res.json({ rates: current });
-});
-
-// Public read endpoint (no auth) — consumed by the Offers page to render
-// each partner card with the admin-configured offer count and payout.
-router.get("/offerwall-rates", async (_req: Request, res: Response) => {
-  const rates = await readOfferwallRates();
-  res.set("Cache-Control", "public, max-age=30");
-  res.json({ rates });
 });
 
 

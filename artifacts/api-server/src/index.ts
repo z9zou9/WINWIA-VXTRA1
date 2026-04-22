@@ -2,6 +2,7 @@ import app from "./app";
 import { loadConfig } from "./lib/config.js";
 import { logger } from "./lib/logger";
 import { startBatchScheduler } from "./lib/intelligence.js";
+import { initOfferwallRates } from "./lib/offerwallRates.js";
 
 const rawPort = process.env["PORT"];
 
@@ -19,6 +20,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 (async () => {
   await loadConfig();
+  await initOfferwallRates();
 
   app.listen(port, (err) => {
     if (err) {

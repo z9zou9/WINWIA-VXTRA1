@@ -6,6 +6,7 @@ import { db, offerwallSessionsTable, conversionsTable, userProfilesTable, usersT
 import { eq, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { cfg } from "../lib/config.js";
+import { applyOfferwallRate } from "../lib/offerwallRates.js";
 
 async function trackOfferwallOpen(userId: string, network: string): Promise<void> {
   try {
@@ -629,6 +630,7 @@ router.get("/postback/adtowall", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("adtowall", payoutUsd);
 
   const clickId = `adtowall:${transactionId}`;
 
@@ -646,7 +648,7 @@ router.get("/postback/adtowall", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(payoutUsd),
+        amount: String(netUsd),
         status: "completed",
         postbackData: { ...q, source: "adtowall", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -660,8 +662,8 @@ router.get("/postback/adtowall", async (req: Request, res: Response) => {
           .values({ userId, balance: "0", totalEarned: "0" })
           .onConflictDoNothing();
         await tx.update(userProfilesTable).set({
-          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
         }).where(eq(userProfilesTable.userId, userId));
       }
       return true;
@@ -736,6 +738,7 @@ router.post("/postback/offery", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("ERROR: bad payout");
     return;
   }
+  const netUsd = applyOfferwallRate("offery", payoutUsd);
 
   // Test postbacks: log and respond ok, but do not credit.
   if (debug === "1") {
@@ -759,7 +762,7 @@ router.post("/postback/offery", async (req: Request, res: Response) => {
     }
 
     const isChargeback = status === "2";
-    const signedAmount = isChargeback ? -payoutUsd : payoutUsd;
+    const signedAmount = isChargeback ? -netUsd : netUsd;
 
     const result = await db.transaction(async (tx) => {
       // Atomic dedup. Store as positive for credit, negative for chargeback.
@@ -773,7 +776,7 @@ router.post("/postback/offery", async (req: Request, res: Response) => {
 
       if (inserted.length === 0) return { credited: false, applied: 0 };
 
-      if (payoutUsd === 0) return { credited: true, applied: 0 };
+      if (netUsd === 0) return { credited: true, applied: 0 };
 
       // Ensure profile row exists with zero values so the UPDATE always
       // applies exactly one increment (avoids double-credit on first conv).
@@ -784,12 +787,12 @@ router.post("/postback/offery", async (req: Request, res: Response) => {
       if (isChargeback) {
         // Floor balance at 0; do NOT subtract from totalEarned (preserve lifetime).
         await tx.update(userProfilesTable).set({
-          balance: sql`GREATEST(${userProfilesTable.balance}::numeric - ${payoutUsd}, 0)`,
+          balance: sql`GREATEST(${userProfilesTable.balance}::numeric - ${netUsd}, 0)`,
         }).where(eq(userProfilesTable.userId, lookupUserId));
       } else {
         await tx.update(userProfilesTable).set({
-          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
         }).where(eq(userProfilesTable.userId, lookupUserId));
       }
       return { credited: true, applied: signedAmount };
@@ -835,6 +838,7 @@ router.get("/postback/pixylabs", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("pixylabs", payoutUsd);
 
   // Dedupe key — include event so multi-event offers (install + level-up etc.)
   // each credit independently while still being deduped on retry.
@@ -853,7 +857,7 @@ router.get("/postback/pixylabs", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(payoutUsd),
+        amount: String(netUsd),
         status: "completed",
         postbackData: { ...q, source: "pixylabs", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -865,8 +869,8 @@ router.get("/postback/pixylabs", async (req: Request, res: Response) => {
           .values({ userId, balance: "0", totalEarned: "0" })
           .onConflictDoNothing();
         await tx.update(userProfilesTable).set({
-          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
         }).where(eq(userProfilesTable.userId, userId));
       }
       return true;
@@ -930,6 +934,7 @@ router.get("/postback/adswedmedia", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("adswedmedia", payoutUsd);
 
   // Dedupe key — include event_id when present so multi-event offers each credit independently.
   const clickId = `adswedmedia:${transId}${eventId ? `:${eventId}` : ""}`;
@@ -948,7 +953,7 @@ router.get("/postback/adswedmedia", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId: subId,
-        amount: String(isChargeback ? -payoutUsd : payoutUsd),
+        amount: String(isChargeback ? -netUsd : netUsd),
         status: isChargeback ? "chargeback" : "completed",
         postbackData: { ...q, source: "adswedmedia", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -962,12 +967,12 @@ router.get("/postback/adswedmedia", async (req: Request, res: Response) => {
         if (isChargeback) {
           // Floor balance at 0; never decrement totalEarned.
           await tx.update(userProfilesTable).set({
-            balance: sql`GREATEST(${userProfilesTable.balance} - ${payoutUsd}, 0)`,
+            balance: sql`GREATEST(${userProfilesTable.balance} - ${netUsd}, 0)`,
           }).where(eq(userProfilesTable.userId, subId));
         } else {
           await tx.update(userProfilesTable).set({
-            balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-            totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+            balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+            totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
           }).where(eq(userProfilesTable.userId, subId));
         }
       }
@@ -1011,6 +1016,7 @@ router.get("/postback/ovnix", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("ovnix", payoutUsd);
 
   const clickId = `ovnix:${txid}`;
   const isChargeback = status === "2";
@@ -1028,7 +1034,7 @@ router.get("/postback/ovnix", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(isChargeback ? -payoutUsd : payoutUsd),
+        amount: String(isChargeback ? -netUsd : netUsd),
         status: isChargeback ? "chargeback" : "completed",
         postbackData: { ...q, source: "ovnix", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -1041,12 +1047,12 @@ router.get("/postback/ovnix", async (req: Request, res: Response) => {
           .onConflictDoNothing();
         if (isChargeback) {
           await tx.update(userProfilesTable).set({
-            balance: sql`GREATEST(${userProfilesTable.balance} - ${payoutUsd}, 0)`,
+            balance: sql`GREATEST(${userProfilesTable.balance} - ${netUsd}, 0)`,
           }).where(eq(userProfilesTable.userId, userId));
         } else {
           await tx.update(userProfilesTable).set({
-            balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-            totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+            balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+            totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
           }).where(eq(userProfilesTable.userId, userId));
         }
       }
@@ -1110,6 +1116,7 @@ router.get("/postback/zadfly", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("zadfly", payoutUsd);
 
   const clickId = `zadfly:${txid}`;
   const isChargeback = status === "2";
@@ -1127,7 +1134,7 @@ router.get("/postback/zadfly", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(isChargeback ? -payoutUsd : payoutUsd),
+        amount: String(isChargeback ? -netUsd : netUsd),
         status: isChargeback ? "chargeback" : "completed",
         postbackData: { ...q, source: "zadfly", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -1140,12 +1147,12 @@ router.get("/postback/zadfly", async (req: Request, res: Response) => {
           .onConflictDoNothing();
         if (isChargeback) {
           await tx.update(userProfilesTable).set({
-            balance: sql`GREATEST(${userProfilesTable.balance} - ${payoutUsd}, 0)`,
+            balance: sql`GREATEST(${userProfilesTable.balance} - ${netUsd}, 0)`,
           }).where(eq(userProfilesTable.userId, userId));
         } else {
           await tx.update(userProfilesTable).set({
-            balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-            totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+            balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+            totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
           }).where(eq(userProfilesTable.userId, userId));
         }
       }
@@ -1201,6 +1208,7 @@ router.get("/postback/taskwall", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("taskwall", payoutUsd);
 
   // Per-user dedup: TaskWall offer_id alone may collide across users.
   const clickId = `taskwall:${userId}:${txid}`;
@@ -1218,7 +1226,7 @@ router.get("/postback/taskwall", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(payoutUsd),
+        amount: String(netUsd),
         status: "completed",
         postbackData: { ...q, source: "taskwall", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -1230,8 +1238,8 @@ router.get("/postback/taskwall", async (req: Request, res: Response) => {
           .values({ userId, balance: "0", totalEarned: "0" })
           .onConflictDoNothing();
         await tx.update(userProfilesTable).set({
-          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
         }).where(eq(userProfilesTable.userId, userId));
       }
       return "ok";
@@ -1286,6 +1294,7 @@ router.get("/postback/upwall", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("upwall", payoutUsd);
 
   const clickId = `upwall:${userId}:${txid}`;
 
@@ -1302,7 +1311,7 @@ router.get("/postback/upwall", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(payoutUsd),
+        amount: String(netUsd),
         status: "completed",
         postbackData: { ...q, source: "upwall", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -1314,8 +1323,8 @@ router.get("/postback/upwall", async (req: Request, res: Response) => {
           .values({ userId, balance: "0", totalEarned: "0" })
           .onConflictDoNothing();
         await tx.update(userProfilesTable).set({
-          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
         }).where(eq(userProfilesTable.userId, userId));
       }
       return "ok";
@@ -1393,6 +1402,7 @@ router.get("/postback/playtime", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("playtime", payoutUsd);
 
   const clickId = `playtime:${userId}:${txid}`;
 
@@ -1409,7 +1419,7 @@ router.get("/postback/playtime", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(payoutUsd),
+        amount: String(netUsd),
         status: "completed",
         postbackData: { ...q, source: "playtime", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -1421,8 +1431,8 @@ router.get("/postback/playtime", async (req: Request, res: Response) => {
           .values({ userId, balance: "0", totalEarned: "0" })
           .onConflictDoNothing();
         await tx.update(userProfilesTable).set({
-          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
         }).where(eq(userProfilesTable.userId, userId));
       }
       return "ok";
@@ -1463,6 +1473,7 @@ router.get("/postback/clickwall", async (req: Request, res: Response) => {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  const netUsd = applyOfferwallRate("clickwall", payoutUsd);
 
   const clickId = `clickwall:${userId}:${txid}`;
 
@@ -1479,7 +1490,7 @@ router.get("/postback/clickwall", async (req: Request, res: Response) => {
       const inserted = await tx.insert(conversionsTable).values({
         clickId,
         userId,
-        amount: String(payoutUsd),
+        amount: String(netUsd),
         status: "completed",
         postbackData: { ...q, source: "clickwall", offer_name: offerName },
       }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
@@ -1491,8 +1502,8 @@ router.get("/postback/clickwall", async (req: Request, res: Response) => {
           .values({ userId, balance: "0", totalEarned: "0" })
           .onConflictDoNothing();
         await tx.update(userProfilesTable).set({
-          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
-          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          balance: sql`${userProfilesTable.balance} + ${netUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${netUsd}`,
         }).where(eq(userProfilesTable.userId, userId));
       }
       return "ok";
