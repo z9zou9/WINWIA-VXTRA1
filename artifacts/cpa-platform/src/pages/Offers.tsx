@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; upwall: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; upwall: boolean; playtime: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false, taskwall: false, upwall: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false, taskwall: false, upwall: false, playtime: false }));
   }, []);
   return status;
 }
@@ -989,6 +989,37 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://upwall.io",
       envKey: "UPWALL_APP_ID",
       statusKey: "upwall" as const,
+    },
+    {
+      id: "playtime",
+      name: "Playtime Ads",
+      tagline: "Play. Complete. Get paid.",
+      accentColor: "#a855f7",
+      glowColor: "rgba(168,85,247,0.30)",
+      badgeLabel: "Live",
+      badgeBg: "linear-gradient(135deg, #6b21a8, #a855f7)",
+      badgeText: "#fff",
+      offerCount: "300+",
+      avgPayout: "$2.90",
+      bgPattern: "linear-gradient(145deg, #190029 0%, #2b0040 50%, #190029 100%)",
+      logoNode: (
+        <div
+          className="w-full h-full flex items-center justify-center rounded-2xl"
+          style={{
+            background: "radial-gradient(circle at 30% 30%, #c084fc 0%, #7c3aed 60%, #4c1d95 100%)",
+            boxShadow: "inset 0 0 0 1px rgba(192,132,252,0.55), 0 6px 14px rgba(168,85,247,0.45)",
+          }}
+        >
+          <span style={{ fontFamily: "system-ui, sans-serif", fontWeight: 800, fontSize: 22, color: "#fff", letterSpacing: 0.5, textShadow: "0 1px 2px rgba(0,0,0,0.4)" }}>
+            Playtime
+          </span>
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/playtime-url`,
+      setupUrl: "https://playtimeads.com",
+      envKey: "PLAYTIME_APP_ID",
+      statusKey: "playtime" as const,
     },
   ];
 }

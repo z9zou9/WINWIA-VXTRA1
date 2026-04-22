@@ -137,8 +137,26 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     zadfly: !!cfg("ZADFLY_API_KEY"),
     taskwall: !!cfg("TASKWALL_APP_ID"),
     upwall: !!cfg("UPWALL_APP_ID"),
+    playtime: !!cfg("PLAYTIME_APP_ID"),
     _settings: {},
   });
+});
+
+// ── Playtime Ads URL endpoint ───────────────────────────────────────────────
+// Hosted: https://web.playtimeads.com/index.php?app_id=[APP_ID]&user_id=[USER_ID]
+router.get("/offerwall/playtime-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const appId = cfg("PLAYTIME_APP_ID");
+  if (!appId) {
+    res.status(503).json({ error: "Playtime not configured" });
+    return;
+  }
+  const url = `https://web.playtimeads.com/index.php?app_id=${encodeURIComponent(appId)}&user_id=${encodeURIComponent(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "playtime");
+  res.json({ url });
 });
 
 // ── UpWall URL endpoint ─────────────────────────────────────────────────────
@@ -506,7 +524,7 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null, taskwall: null, upwall: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null, taskwall: null, upwall: null, playtime: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
@@ -548,6 +566,11 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const upwallAppId = cfg("UPWALL_APP_ID");
   if (upwallAppId) {
     urls.upwall = `https://offerwall.upwall.io/?app_id=${encodeURIComponent(upwallAppId)}&userid=${userId}`;
+  }
+
+  const playtimeAppId = cfg("PLAYTIME_APP_ID");
+  if (playtimeAppId) {
+    urls.playtime = `https://web.playtimeads.com/index.php?app_id=${encodeURIComponent(playtimeAppId)}&user_id=${userId}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -1280,6 +1303,113 @@ router.get("/postback/upwall", async (req: Request, res: Response) => {
     res.type("text/plain").send("OK");
   } catch (err) {
     logger.error({ err, userId, txid }, "UpWall postback failed");
+    res.status(500).type("text/plain").send("ERROR");
+  }
+});
+
+// ── Playtime Ads Postback ───────────────────────────────────────────────────
+// Postback macros: user_id, offer_id, offer_name, payout, signature, event,
+//   sub1..sub10, gaid, clickIp, clickDatetime, conversionDatetime, timeZone,
+//   callback_type
+// Signature: algorithm not formally documented. We try several common patterns
+// using PLAYTIME_SECRET_KEY and accept the first match (lowercase hex).
+function buildPlaytimeSigCandidates(
+  secret: string,
+  user_id: string,
+  offer_id: string,
+  payout: string,
+  event: string,
+): string[] {
+  const md5 = (s: string) => createHash("md5").update(s).digest("hex");
+  const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+  const inputs = [
+    user_id + offer_id + payout + secret,
+    user_id + payout + secret,
+    secret + user_id + offer_id + payout,
+    offer_id + payout + secret,
+    user_id + offer_id + payout + event + secret,
+    secret + user_id + payout,
+  ];
+  const out: string[] = [];
+  for (const i of inputs) { out.push(md5(i)); out.push(sha256(i)); }
+  return out;
+}
+
+router.get("/postback/playtime", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const userId    = q.user_id;
+  const txid      = q.offer_id;
+  const payoutRaw = q.payout;
+  const offerName = q.offer_name ?? "Playtime offer";
+  const event     = q.event ?? "";
+  const sigGot    = (q.signature ?? "").toLowerCase();
+
+  if (!userId || !txid || payoutRaw == null) {
+    logger.warn({ q }, "Playtime postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (userId.length > 255 || txid.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const secret = cfg("PLAYTIME_SECRET_KEY");
+  if (secret && sigGot) {
+    const candidates = buildPlaytimeSigCandidates(secret, userId, txid, String(payoutRaw), event);
+    if (!candidates.includes(sigGot)) {
+      logger.warn({ userId, txid, sigGot, candidates: candidates.slice(0, 4) },
+        "Playtime postback bad signature (logging first 4 candidates for algo discovery)");
+      res.status(401).type("text/plain").send("BAD_SIG");
+      return;
+    }
+  }
+
+  const payoutUsd = Math.abs(Number(payoutRaw));
+  if (!isFinite(payoutUsd)) {
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  const clickId = `playtime:${userId}:${txid}`;
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, userId));
+    if (!user) {
+      logger.warn({ userId, txid }, "Playtime postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId,
+        amount: String(payoutUsd),
+        status: "completed",
+        postbackData: { ...q, source: "playtime", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return "dup";
+
+      if (payoutUsd > 0) {
+        await tx.insert(userProfilesTable)
+          .values({ userId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        await tx.update(userProfilesTable).set({
+          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+        }).where(eq(userProfilesTable.userId, userId));
+      }
+      return "ok";
+    });
+
+    logger.info({ userId, txid, payoutUsd, offerName, event, result },
+      result === "dup" ? "Playtime postback duplicate" : "Playtime conversion processed");
+    res.type("text/plain").send("OK");
+  } catch (err) {
+    logger.error({ err, userId, txid }, "Playtime postback failed");
     res.status(500).type("text/plain").send("ERROR");
   }
 });

@@ -13,6 +13,7 @@ const SETTING_KEYS = [
   "PIXYLABS_PUBLISHER_ID",
   "PIXYLABS_API_KEY",
   "PLAYTIME_APP_ID",
+  "PLAYTIME_SECRET_KEY",
   "TASKWALL_APP_ID",
   "TASKWALL_POSTBACK_PASSWORD",
   "UPWALL_APP_ID",
@@ -42,9 +43,7 @@ export async function loadConfig(): Promise<void> {
       if (dbVal && typeof dbVal === "string" && dbVal.length > 0) {
         store[key] = dbVal;
       } else {
-        // PLAYTIME_APP_ID can be sourced from PLAYTIME_SECRET_KEY env var
-        const envKey = key === "PLAYTIME_APP_ID" ? (process.env["PLAYTIME_APP_ID"] ? "PLAYTIME_APP_ID" : "PLAYTIME_SECRET_KEY") : key;
-        const envVal = process.env[envKey];
+        const envVal = process.env[key];
         if (envVal && envVal.length > 0) {
           store[key] = envVal;
           await db.insert(platformSettingsTable)
