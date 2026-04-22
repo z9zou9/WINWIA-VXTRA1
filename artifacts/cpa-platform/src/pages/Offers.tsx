@@ -26,6 +26,21 @@ function useOfferwallStatus() {
   return status;
 }
 
+// Admin-editable rate badges (offer count + avg payout) shown on each
+// partner card. Falls back to defaults baked into buildPartners() if fetch
+// fails.
+type OfferwallRate = { offerCount: string; avgPayout: string };
+function useOfferwallRates() {
+  const [rates, setRates] = useState<Record<string, OfferwallRate>>({});
+  useEffect(() => {
+    fetch(`${API_BASE}/offerwall-rates`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : { rates: {} })
+      .then((d: { rates?: Record<string, OfferwallRate> }) => setRates(d.rates ?? {}))
+      .catch(() => {});
+  }, []);
+  return rates;
+}
+
 // Eagerly fetches ALL offerwall URLs in one request so tiles have their URL
 // pre-resolved at page-mount — no per-click fetch latency, especially on mobile.
 function useOfferwallUrls() {
@@ -1079,6 +1094,9 @@ export default function Offers() {
   const { user } = useAuth();
   const allBuiltInPartners = buildPartners();
   const offerwallStatus = useOfferwallStatus();
+  // Admin-configurable rate badges (offer count + avg payout). Overrides the
+  // hardcoded defaults from buildPartners() once fetched from the API.
+  const offerwallRates = useOfferwallRates();
   // Batch-prefetch all offerwall URLs at mount — tiles receive pre-resolved URLs
   // so there's zero fetch delay when the user taps any tile.
   const preloadedUrls = useOfferwallUrls();
@@ -1133,16 +1151,23 @@ export default function Offers() {
         <div className={tab === "offerwall" ? "" : "hidden"}>
           {/* Partner tiles — responsive grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-            {builtInPartners.map((p, i) => (
-              <PartnerTile
-                key={p.id}
-                partner={p}
-                userId={user?.id}
-                delay={i * 0.08}
-                configured={offerwallStatus ? offerwallStatus[p.statusKey] : undefined}
-                preloadedUrl={preloadedUrls[p.id]}
-              />
-            ))}
+            {builtInPartners.map((p, i) => {
+              // Apply admin rate overrides if available; fall back to defaults.
+              const adminRate = offerwallRates[p.id];
+              const partnerWithRate = adminRate
+                ? { ...p, offerCount: adminRate.offerCount, avgPayout: adminRate.avgPayout }
+                : p;
+              return (
+                <PartnerTile
+                  key={p.id}
+                  partner={partnerWithRate}
+                  userId={user?.id}
+                  delay={i * 0.08}
+                  configured={offerwallStatus ? offerwallStatus[p.statusKey] : undefined}
+                  preloadedUrl={preloadedUrls[p.id]}
+                />
+              );
+            })}
           </div>
         </div>
 
