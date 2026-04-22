@@ -800,7 +800,7 @@ function buildPartners(): OfferwallPartner[] {
       logoNode: (
         <div
           className="w-full h-full flex items-center justify-center rounded-lg p-1"
-          style={{ background: "radial-gradient(circle at 50% 35%, #053744 0%, #020f14 100%)", boxShadow: "inset 0 0 0 1px rgba(6,182,212,0.25)" }}
+          style={{ background: "linear-gradient(145deg, #ffffff 0%, #e0f7fa 100%)", boxShadow: "inset 0 0 0 1px rgba(6,182,212,0.45), 0 4px 12px rgba(6,182,212,0.25)" }}
         >
           <img src={`${BASE}adtowall-logo.png`} alt="AdTowall" className="w-full h-full object-contain" />
         </div>
