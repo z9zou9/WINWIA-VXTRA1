@@ -699,9 +699,32 @@ function PartnerTile({ partner, userId, delay, configured, preloadedUrl }: { par
           </div>
         </div>
 
-        {/* Bottom: name */}
+        {/* Bottom: name + rate */}
         <div className="relative z-10 w-full">
           <p className="font-display font-black text-lg text-white leading-tight">{partner.name}</p>
+          <div className="flex items-center gap-1.5 mt-1.5">
+            <div
+              className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide"
+              style={{
+                background: `${partner.accentColor}1f`,
+                border: `1px solid ${partner.accentColor}55`,
+                color: partner.accentColor,
+              }}
+            >
+              <span>{partner.offerCount}</span>
+              <span className="opacity-70">offers</span>
+            </div>
+            <div
+              className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide"
+              style={{
+                background: "rgba(16,185,129,0.14)",
+                border: "1px solid rgba(16,185,129,0.40)",
+                color: "#10b981",
+              }}
+            >
+              <span>up to {partner.avgPayout}</span>
+            </div>
+          </div>
           {loading && (
             <div className="flex items-center gap-1.5 mt-1">
               <motion.span animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: "linear" }} className="inline-block w-3 h-3 border-2 border-current border-t-transparent rounded-full" style={{ color: partner.accentColor }} />
