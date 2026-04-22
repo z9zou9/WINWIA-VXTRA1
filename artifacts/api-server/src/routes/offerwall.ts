@@ -135,8 +135,26 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     adswedmedia: !!cfg("ADSWEDMEDIA_PUBLIC_KEY"),
     ovnix: !!cfg("OVNIX_PUBLISHER_KEY"),
     zadfly: !!cfg("ZADFLY_API_KEY"),
+    taskwall: !!cfg("TASKWALL_APP_ID"),
     _settings: {},
   });
+});
+
+// ── TaskWall URL endpoint ───────────────────────────────────────────────────
+// Hosted offerwall: https://wall.taskwall.io/?app_id=[APP_ID]&userid=[USER_ID]
+router.get("/offerwall/taskwall-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const appId = cfg("TASKWALL_APP_ID");
+  if (!appId) {
+    res.status(503).json({ error: "TaskWall not configured" });
+    return;
+  }
+  const url = `https://wall.taskwall.io/?app_id=${encodeURIComponent(appId)}&userid=${encodeURIComponent(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "taskwall");
+  res.json({ url });
 });
 
 // ── Zadfly URL endpoint ─────────────────────────────────────────────────────
@@ -470,7 +488,7 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null, taskwall: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
@@ -502,6 +520,11 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const zadflyKey = cfg("ZADFLY_API_KEY");
   if (zadflyKey) {
     urls.zadfly = `https://zadfly.com/offer/${encodeURIComponent(zadflyKey)}/${userId}`;
+  }
+
+  const taskwallAppId = cfg("TASKWALL_APP_ID");
+  if (taskwallAppId) {
+    urls.taskwall = `https://wall.taskwall.io/?app_id=${encodeURIComponent(taskwallAppId)}&userid=${userId}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -1065,6 +1088,91 @@ router.get("/postback/zadfly", async (req: Request, res: Response) => {
     res.type("text/plain").send("OK");
   } catch (err) {
     logger.error({ err, userId, txid }, "Zadfly postback failed");
+    res.status(500).type("text/plain").send("ERROR");
+  }
+});
+
+// ── TaskWall Postback ───────────────────────────────────────────────────────
+// TaskWall sends GET to /api/postback/taskwall with params:
+//   app_name, userid, password (optional, if set in dashboard), user_amount,
+//   offer_name, offer_id, payout (USD), ip_address, currency_name, date
+// No signature — credit-only (no chargeback flag). If TASKWALL_POSTBACK_PASSWORD
+// is configured, the request must include matching ?password=... .
+router.get("/postback/taskwall", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const userId    = q.userid;
+  const txid      = q.offer_id;
+  const payoutRaw = q.payout;
+  const offerName = q.offer_name ?? "TaskWall offer";
+
+  if (!userId || !txid || payoutRaw == null) {
+    logger.warn({ q }, "TaskWall postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (userId.length > 255 || txid.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const expectedPw = cfg("TASKWALL_POSTBACK_PASSWORD");
+  if (expectedPw) {
+    const got = q.password ?? "";
+    const a = Buffer.from(got, "utf8");
+    const b = Buffer.from(expectedPw, "utf8");
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      logger.warn({ userId, txid }, "TaskWall postback bad password");
+      res.status(401).type("text/plain").send("BAD_PW");
+      return;
+    }
+  }
+
+  const payoutUsd = Math.abs(Number(payoutRaw));
+  if (!isFinite(payoutUsd)) {
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  // Per-user dedup: TaskWall offer_id alone may collide across users.
+  const clickId = `taskwall:${userId}:${txid}`;
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, userId));
+    if (!user) {
+      logger.warn({ userId, txid }, "TaskWall postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId,
+        amount: String(payoutUsd),
+        status: "completed",
+        postbackData: { ...q, source: "taskwall", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return "dup";
+
+      if (payoutUsd > 0) {
+        await tx.insert(userProfilesTable)
+          .values({ userId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        await tx.update(userProfilesTable).set({
+          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+        }).where(eq(userProfilesTable.userId, userId));
+      }
+      return "ok";
+    });
+
+    logger.info({ userId, txid, payoutUsd, offerName, result },
+      result === "dup" ? "TaskWall postback duplicate" : "TaskWall conversion processed");
+    res.type("text/plain").send("OK");
+  } catch (err) {
+    logger.error({ err, userId, txid }, "TaskWall postback failed");
     res.status(500).type("text/plain").send("ERROR");
   }
 });

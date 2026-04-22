@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false, taskwall: false }));
   }, []);
   return status;
 }
@@ -937,6 +937,32 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://zadfly.com",
       envKey: "ZADFLY_API_KEY",
       statusKey: "zadfly" as const,
+    },
+    {
+      id: "taskwall",
+      name: "TaskWall",
+      tagline: "Tasks, surveys & quick wins",
+      accentColor: "#1da1f2",
+      glowColor: "rgba(29,161,242,0.30)",
+      badgeLabel: "Live",
+      badgeBg: "linear-gradient(135deg, #0d6db5, #1da1f2)",
+      badgeText: "#fff",
+      offerCount: "250+",
+      avgPayout: "$3.40",
+      bgPattern: "linear-gradient(145deg, #001022 0%, #002340 50%, #001022 100%)",
+      logoNode: (
+        <div
+          className="w-full h-full flex items-center justify-center rounded-lg p-1"
+          style={{ background: "linear-gradient(145deg, #ffffff 0%, #e3f2fd 100%)", boxShadow: "inset 0 0 0 1px rgba(29,161,242,0.45), 0 4px 12px rgba(29,161,242,0.25)" }}
+        >
+          <img src={`${BASE}taskwall-logo.png`} alt="TaskWall" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/taskwall-url`,
+      setupUrl: "https://taskwall.io",
+      envKey: "TASKWALL_APP_ID",
+      statusKey: "taskwall" as const,
     },
   ];
 }
