@@ -136,8 +136,26 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     ovnix: !!cfg("OVNIX_PUBLISHER_KEY"),
     zadfly: !!cfg("ZADFLY_API_KEY"),
     taskwall: !!cfg("TASKWALL_APP_ID"),
+    upwall: !!cfg("UPWALL_APP_ID"),
     _settings: {},
   });
+});
+
+// ── UpWall URL endpoint ─────────────────────────────────────────────────────
+// Hosted offerwall: https://offerwall.upwall.io/?app_id=[APP_ID]&userid=[USER_ID]
+router.get("/offerwall/upwall-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const appId = cfg("UPWALL_APP_ID");
+  if (!appId) {
+    res.status(503).json({ error: "UpWall not configured" });
+    return;
+  }
+  const url = `https://offerwall.upwall.io/?app_id=${encodeURIComponent(appId)}&userid=${encodeURIComponent(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "upwall");
+  res.json({ url });
 });
 
 // ── TaskWall URL endpoint ───────────────────────────────────────────────────
@@ -488,7 +506,7 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null, taskwall: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null, taskwall: null, upwall: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
@@ -525,6 +543,11 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const taskwallAppId = cfg("TASKWALL_APP_ID");
   if (taskwallAppId) {
     urls.taskwall = `https://wall.taskwall.io/?app_id=${encodeURIComponent(taskwallAppId)}&userid=${userId}`;
+  }
+
+  const upwallAppId = cfg("UPWALL_APP_ID");
+  if (upwallAppId) {
+    urls.upwall = `https://offerwall.upwall.io/?app_id=${encodeURIComponent(upwallAppId)}&userid=${userId}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -1173,6 +1196,90 @@ router.get("/postback/taskwall", async (req: Request, res: Response) => {
     res.type("text/plain").send("OK");
   } catch (err) {
     logger.error({ err, userId, txid }, "TaskWall postback failed");
+    res.status(500).type("text/plain").send("ERROR");
+  }
+});
+
+// ── UpWall Postback ─────────────────────────────────────────────────────────
+// UpWall is the same vendor family as TaskWall — identical postback params:
+//   app_name, userid, password (optional), user_amount, offer_name, offer_id,
+//   payout (USD), ip_address, currency_name, date
+// No signature — credit-only. If UPWALL_POSTBACK_PASSWORD is configured, the
+// request must include matching ?password=... .
+router.get("/postback/upwall", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const userId    = q.userid;
+  const txid      = q.offer_id;
+  const payoutRaw = q.payout;
+  const offerName = q.offer_name ?? "UpWall offer";
+
+  if (!userId || !txid || payoutRaw == null) {
+    logger.warn({ q }, "UpWall postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (userId.length > 255 || txid.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const expectedPw = cfg("UPWALL_POSTBACK_PASSWORD");
+  if (expectedPw) {
+    const got = q.password ?? "";
+    const a = Buffer.from(got, "utf8");
+    const b = Buffer.from(expectedPw, "utf8");
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      logger.warn({ userId, txid }, "UpWall postback bad password");
+      res.status(401).type("text/plain").send("BAD_PW");
+      return;
+    }
+  }
+
+  const payoutUsd = Math.abs(Number(payoutRaw));
+  if (!isFinite(payoutUsd)) {
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  const clickId = `upwall:${userId}:${txid}`;
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, userId));
+    if (!user) {
+      logger.warn({ userId, txid }, "UpWall postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId,
+        amount: String(payoutUsd),
+        status: "completed",
+        postbackData: { ...q, source: "upwall", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return "dup";
+
+      if (payoutUsd > 0) {
+        await tx.insert(userProfilesTable)
+          .values({ userId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        await tx.update(userProfilesTable).set({
+          balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+          totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+        }).where(eq(userProfilesTable.userId, userId));
+      }
+      return "ok";
+    });
+
+    logger.info({ userId, txid, payoutUsd, offerName, result },
+      result === "dup" ? "UpWall postback duplicate" : "UpWall conversion processed");
+    res.type("text/plain").send("OK");
+  } catch (err) {
+    logger.error({ err, userId, txid }, "UpWall postback failed");
     res.status(500).type("text/plain").send("ERROR");
   }
 });

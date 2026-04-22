@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; upwall: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false, taskwall: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false, taskwall: false, upwall: false }));
   }, []);
   return status;
 }
@@ -963,6 +963,32 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://taskwall.io",
       envKey: "TASKWALL_APP_ID",
       statusKey: "taskwall" as const,
+    },
+    {
+      id: "upwall",
+      name: "UpWall",
+      tagline: "Climb up. Earn more.",
+      accentColor: "#22c55e",
+      glowColor: "rgba(34,197,94,0.30)",
+      badgeLabel: "Live",
+      badgeBg: "linear-gradient(135deg, #15803d, #22c55e)",
+      badgeText: "#fff",
+      offerCount: "200+",
+      avgPayout: "$3.20",
+      bgPattern: "linear-gradient(145deg, #001a0d 0%, #002b14 50%, #001a0d 100%)",
+      logoNode: (
+        <div
+          className="w-full h-full flex items-center justify-center"
+          style={{ filter: "drop-shadow(0 6px 14px rgba(34,197,94,0.45))" }}
+        >
+          <img src={`${BASE}upwall-logo.webp`} alt="UpWall" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/upwall-url`,
+      setupUrl: "https://upwall.io",
+      envKey: "UPWALL_APP_ID",
+      statusKey: "upwall" as const,
     },
   ];
 }
