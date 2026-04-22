@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false, zadfly: false }));
   }, []);
   return status;
 }
@@ -899,6 +899,29 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://ovnix.io",
       envKey: "OVNIX_PUBLISHER_KEY",
       statusKey: "ovnix" as const,
+    },
+    {
+      id: "zadfly",
+      name: "Zadfly",
+      tagline: "Localized offers worldwide",
+      accentColor: "#a855f7",
+      glowColor: "rgba(168,85,247,0.30)",
+      badgeLabel: "Global",
+      badgeBg: "linear-gradient(135deg, #7e22ce, #a855f7)",
+      badgeText: "#fff",
+      offerCount: "400+",
+      avgPayout: "$3.10",
+      bgPattern: "linear-gradient(145deg, #14001a 0%, #260033 50%, #14001a 100%)",
+      logoNode: (
+        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+          <img src={`${BASE}zadfly-logo.png`} alt="Zadfly" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/zadfly-url`,
+      setupUrl: "https://zadfly.com",
+      envKey: "ZADFLY_API_KEY",
+      statusKey: "zadfly" as const,
     },
   ];
 }

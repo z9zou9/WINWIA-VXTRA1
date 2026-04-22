@@ -134,8 +134,26 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     pixylabs: !!cfg("PIXYLABS_PUBLISHER_ID"),
     adswedmedia: !!cfg("ADSWEDMEDIA_PUBLIC_KEY"),
     ovnix: !!cfg("OVNIX_PUBLISHER_KEY"),
+    zadfly: !!cfg("ZADFLY_API_KEY"),
     _settings: {},
   });
+});
+
+// ── Zadfly URL endpoint ─────────────────────────────────────────────────────
+// Hosted offerwall: https://zadfly.com/offer/[API_KEY]/[USER_ID]
+router.get("/offerwall/zadfly-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const apiKey = cfg("ZADFLY_API_KEY");
+  if (!apiKey) {
+    res.status(503).json({ error: "Zadfly not configured" });
+    return;
+  }
+  const url = `https://zadfly.com/offer/${encodeURIComponent(apiKey)}/${encodeURIComponent(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "zadfly");
+  res.json({ url });
 });
 
 // ── Ovnix URL endpoint ──────────────────────────────────────────────────────
@@ -452,7 +470,7 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
@@ -479,6 +497,11 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const ovnixPk = cfg("OVNIX_PUBLISHER_KEY");
   if (ovnixPk) {
     urls.ovnix = `https://offerwall.ovnix.io?pk=${encodeURIComponent(ovnixPk)}&sub1=${userId}`;
+  }
+
+  const zadflyKey = cfg("ZADFLY_API_KEY");
+  if (zadflyKey) {
+    urls.zadfly = `https://zadfly.com/offer/${encodeURIComponent(zadflyKey)}/${userId}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -943,6 +966,105 @@ router.get("/postback/ovnix", async (req: Request, res: Response) => {
     res.type("text/plain").send("OK");
   } catch (err) {
     logger.error({ err, userId, txid }, "Ovnix postback failed");
+    res.status(500).type("text/plain").send("ERROR");
+  }
+});
+
+// ── Zadfly Postback ─────────────────────────────────────────────────────────
+// Zadfly sends GET to /api/postback/zadfly with params (uppercase macros decoded
+// to lowercase query keys by their dashboard):
+//   user_id, reward, device, txid, payout (USD), signature, offer_name, offer_id,
+//   status (1=credit, 2=debit/chargeback), user_ip, country
+// Signature: MD5(user_id + txid + reward + secret)  [Swaarm-style; verify on first live]
+// Status "2" = chargeback (subtract from balance, floor at 0).
+router.get("/postback/zadfly", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const userId    = q.user_id ?? q.USER_ID;
+  const reward    = q.reward  ?? q.REWARD;
+  const txid      = q.txid    ?? q.TXID;
+  const payoutRaw = q.payout  ?? q.PAYOUT;
+  const sigParam  = q.signature ?? q.SIGNATURE;
+  const status    = q.status  ?? q.STATUS ?? "1";
+  const offerName = q.offer_name ?? q.OFFER_NAME ?? "Zadfly offer";
+
+  if (!userId || !txid || reward == null || payoutRaw == null || !sigParam) {
+    logger.warn({ q }, "Zadfly postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (userId.length > 255 || txid.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const secretKey = cfg("ZADFLY_SECRET_KEY");
+  if (!secretKey) {
+    logger.error("Zadfly secret key not configured");
+    res.status(503).type("text/plain").send("NOT_CONFIGURED");
+    return;
+  }
+
+  const expected = createHash("md5").update(userId + txid + reward + secretKey).digest("hex");
+  const sigBuf = Buffer.from(sigParam.toLowerCase(), "utf8");
+  const expBuf = Buffer.from(expected.toLowerCase(), "utf8");
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+    logger.warn({ userId, txid, expected, sigParam }, "Zadfly postback signature mismatch");
+    res.status(401).type("text/plain").send("BAD_SIG");
+    return;
+  }
+
+  const payoutUsd = Math.abs(Number(payoutRaw));
+  if (!isFinite(payoutUsd)) {
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  const clickId = `zadfly:${txid}`;
+  const isChargeback = status === "2";
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, userId));
+    if (!user) {
+      logger.warn({ userId, txid }, "Zadfly postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId,
+        amount: String(isChargeback ? -payoutUsd : payoutUsd),
+        status: isChargeback ? "chargeback" : "completed",
+        postbackData: { ...q, source: "zadfly", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return "dup";
+
+      if (payoutUsd > 0) {
+        await tx.insert(userProfilesTable)
+          .values({ userId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        if (isChargeback) {
+          await tx.update(userProfilesTable).set({
+            balance: sql`GREATEST(${userProfilesTable.balance} - ${payoutUsd}, 0)`,
+          }).where(eq(userProfilesTable.userId, userId));
+        } else {
+          await tx.update(userProfilesTable).set({
+            balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+            totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          }).where(eq(userProfilesTable.userId, userId));
+        }
+      }
+      return "ok";
+    });
+
+    logger.info({ userId, txid, payoutUsd, isChargeback, offerName, result },
+      result === "dup" ? "Zadfly postback duplicate" : "Zadfly conversion processed");
+    res.type("text/plain").send("OK");
+  } catch (err) {
+    logger.error({ err, userId, txid }, "Zadfly postback failed");
     res.status(500).type("text/plain").send("ERROR");
   }
 });
