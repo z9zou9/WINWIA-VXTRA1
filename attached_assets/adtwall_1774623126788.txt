@@ -1,0 +1,21 @@
+Let me update the project notes with the correct configuration so it's documented for future reference:
+
+Here's everything you need to know to set up AdToWall correctly on any future account:
+
+AdToWall has TWO separate values in its dashboard — they are different things:
+
+1. ADTOWALL_API_KEY
+This is the long random string (like TmSH7RRRHCE2rRrhqhbAQ). It's used for security verification of postbacks. It goes in the ADTOWALL_API_KEY secret.
+
+2. ADTOWALL_WALL_ID
+This is the short number (like 7743). It's the ID of your specific wall. It goes in ADTOWALL_WALL_ID. This is what builds the offerwall URL: adtowall.com/7743/{user}.
+
+The mistake that happened: Both values were swapped — the API key was put into ADTOWALL_WALL_ID. The postback still worked because it only checks the IP, not the wall ID. But loading the wall failed because the URL became adtowall.com/TmSH7RRRHCE2rRrhqhbAQ/{user} which AdToWall doesn't recognize.
+
+Correct postback URL to set in AdToWall dashboard:
+
+https://winwi.site/api/postback/adtogame?user_id={user_id}&payout_usd={payout_usd}&transaction_id={transaction_id}&conversion_id={conversion_id}&offer_id={offer_id}&offer_name={offer_name}&geo={geo}&timestamp={timestamp}
+IP to whitelist in AdToWall dashboard:
+
+64.226.124.135
+On a new account, open AdToWall dashboard, find your Wall ID (the number) and your API Key (the long string), and put each one in the correct secret. That's all there is to it.

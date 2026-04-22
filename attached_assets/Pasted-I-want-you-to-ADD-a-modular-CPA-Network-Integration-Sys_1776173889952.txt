@@ -1,0 +1,168 @@
+I want you to ADD a modular CPA Network Integration System (do NOT rebuild the whole project).
+
+Goal
+
+Create a flexible system that allows me to manually add ANY CPA network from the admin panel, regardless of their integration method.
+
+Core Idea
+
+Each CPA network has different integration types:
+
+- iframe embed
+- Offerwall URL with parameters (wall_id, user_id)
+- API-based integration (API key, secret key)
+- SDK-based (optional)
+- Custom HTML/JS embed
+
+The system must support ALL of them dynamically.
+
+---
+
+1. Admin Panel – Add Network (IMPORTANT)
+
+Create a new section: "CPA Networks Manager"
+
+Admin should be able to:
+
+- Add new network
+- Edit network
+- Enable / Disable network
+
+Each network must have dynamic fields:
+
+Basic Info:
+
+- Network Name
+- Status (active/inactive)
+
+Integration Type (Dropdown):
+
+- iframe
+- URL (wall link with parameters)
+- API
+- Custom Script
+
+Dynamic Fields (based on type):
+
+IF iframe:
+
+- iframe URL
+- optional height/width
+
+IF URL:
+
+- Base URL
+- Parameters mapping:
+  - user_id
+  - username
+  - country
+  - etc
+
+IF API:
+
+- API Key
+- Secret Key
+- Endpoint URL
+- Method (GET/POST)
+
+IF Custom:
+
+- Raw HTML/JS code (stored safely)
+
+---
+
+2. User Side (Offerwalls Page)
+
+- Display all ACTIVE networks
+- Each network opens based on its type:
+  - iframe → embedded مباشرة
+  - URL → redirect or open in new page
+  - API → fetch offers and display them nicely
+  - Custom → render script safely
+
+---
+
+3. Postback System (CRITICAL)
+
+Create universal postback endpoint:
+
+/api/postback/:network_name
+
+Features:
+
+- Each network has:
+  - Postback URL
+  - Secret token
+- Validate incoming requests
+- Prevent duplicate conversions
+- Map user_id and reward dynamically
+- Add points to user balance
+
+---
+
+4. Smart Mapping System
+
+Allow admin to define:
+
+- user_id parameter name (مثلا uid أو user)
+- reward parameter (amount / payout)
+- transaction id
+
+This makes system compatible with ANY CPA network.
+
+---
+
+5. Security
+
+- Validate postback with secret key
+- Escape all custom scripts
+- Prevent XSS in custom HTML
+- Log all conversions
+
+---
+
+6. Database Changes
+
+Create table: cpa_networks
+Fields:
+
+- id
+- name
+- type
+- config (JSON)
+- status
+- created_at
+
+Postbacks table:
+
+- network_id
+- user_id
+- amount
+- transaction_id
+- status
+
+---
+
+7. IMPORTANT REQUIREMENT
+
+The system MUST be:
+
+- Fully dynamic
+- No need to edit code when adding new network
+- Everything controlled from admin panel
+
+---
+
+8. Deliverable
+
+- Modify my existing project only
+- Clean modular code
+- Easy to extend
+- Example networks added:
+  - CPAGrip (URL)
+  - AdGate (iframe)
+  - OfferToro (API)
+
+---
+
+Focus on flexibility and real-world CPA usage.

@@ -1,0 +1,129 @@
+I want you to upgrade the withdrawals section in my admin panel and make it much more advanced, with AI-assisted review before I approve or reject any withdrawal.
+
+My goal is:
+Before approving a withdrawal, I want to clearly see whether the user looks legitimate or suspicious.
+
+Please implement the following carefully without breaking the current system:
+
+1. Add a new button for each withdrawal request in the admin panel.
+Use a label like:
+- "More"
+- or "View Details"
+Choose the best clean UI option.
+
+2. When the admin clicks this button, open a detailed modal, drawer, or dedicated details page that shows a full review of the withdrawal request.
+
+3. In this details view, show the basic withdrawal information:
+- User ID
+- Username
+- Email if available
+- Withdrawal amount
+- Withdrawal method
+- Request date and time
+- Current withdrawal status
+
+4. Show the user's offer activity related to trust and fraud review:
+For completed offers, show:
+- Offer name
+- Offerwall / network name
+- Start time
+- Completion time
+- Total time taken to complete
+- Reward amount
+- Status of the completion
+
+5. Show technical/security information for that user:
+- Current IP address
+- IP history if available
+- Number of IP changes
+- Country / geolocation if available
+- Browser / device info if available
+- Any suspicious changes in device or IP usage
+
+6. Add AI-assisted fraud analysis in the withdrawal review panel using the existing AI system.
+I want the AI to help the admin decide if the withdrawal is safe or suspicious.
+
+Please show:
+- Risk score (0-100)
+- Trust score (0-100)
+- Fraud type(s), such as:
+  - bot behavior
+  - VPN/proxy abuse
+  - multi-account suspicion
+  - abnormal completion speed
+  - suspicious earning pattern
+  - click fraud
+  - cashout fraud
+- Confidence level:
+  - low
+  - medium
+  - high
+- Recommended action:
+  - allow
+  - monitor
+  - limit
+  - suspend
+  - ban
+
+7. Add a very clear visual review status at the top of the details view:
+- Safe (green)
+- Suspicious (yellow)
+- High Risk (red)
+
+Also add a short AI summary like:
+- "This withdrawal looks legitimate"
+- "This user should be reviewed carefully"
+- "High fraud risk detected"
+
+8. Add a quick summary box at the top that helps me decide fast:
+- Overall Risk Level: LOW / MEDIUM / HIGH
+- Suggested Action: APPROVE / REVIEW / REJECT
+
+9. Add admin action buttons directly inside this detailed review view:
+- Approve withdrawal
+- Reject withdrawal
+- Suspend user
+- Ban user
+
+10. Add an admin notes field:
+- I want to type a note before approving or rejecting
+- Save the note in the database
+- Show previous admin notes if available
+
+11. Log all admin actions for audit purposes:
+- Which admin approved/rejected/suspended/banned
+- Timestamp
+- Action taken
+- Optional note
+
+12. Make the design clean and modern:
+- Easy to review quickly
+- Good spacing
+- Strong visual indicators for risk
+- Fast workflow for checking many withdrawals
+
+13. Performance is important:
+- Use existing database and current withdrawal system
+- Do not break current approval/rejection logic
+- Reuse the existing AI system if possible
+- Load details efficiently
+
+14. If some data does not already exist in the database, add the needed schema fields/tables and wire them properly.
+
+15. If possible, also add a small timeline section for the user activity:
+Example:
+- Offer started
+- Offer completed
+- Withdrawal requested
+This should help me understand the user flow before approving payout.
+
+Important final goal:
+I want an AI-assisted withdrawal review system in the admin panel so I can inspect:
+- what offer the user completed
+- when they started
+- when they finished
+- how long it took
+- their IP and activity quality
+- whether the AI thinks the user is safe or risky
+
+Please implement this in a production-friendly way and keep the UI professional.

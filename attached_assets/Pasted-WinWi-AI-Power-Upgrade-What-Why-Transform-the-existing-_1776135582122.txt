@@ -1,0 +1,28 @@
+WinWi AI Power Upgrade
+What & Why
+Transform the existing WinWi AI assistant from a text-only chatbot into a powerful, personalized AI with image analysis, web search, and a unique personality. Users should feel like they're talking to a smart, helpful companion that can do much more than answer text questions.
+
+Done looks like
+Users can drop/upload a photo of an offer and the AI analyzes it (reads the offer details, tells them if it's worth doing, what to watch out for, estimated payout, and tips to complete it)
+Users can ask the AI to search the internet for offer reviews, payment proofs, app legitimacy checks, or any CPA-related information — and the AI fetches real results and summarizes them
+The AI has a distinct personality — friendly, encouraging, street-smart about CPA offers, uses casual language, remembers user context, and feels like a real team member rather than a generic bot
+The chat UI supports image attachments with drag-and-drop or file picker
+The AI can provide richer responses with formatted cards, links, and actionable suggestions
+All existing features (IP check, model routing, feedback, offer intelligence, fraud detection) continue working
+Out of scope
+Voice input/output
+Video analysis
+AI-generated images for users
+Changes to the admin AI/fraud detection system
+Tasks
+Backend: Add image analysis endpoint — Accept base64 image uploads in the chat endpoint, send them to Gemini 2.5 Flash (which supports image input) for analysis, and return structured offer analysis results.
+
+Backend: Add web search capability — Create a server-side web search function that the AI can invoke when users ask about offer legitimacy, app reviews, or any internet-searchable topic. Parse and summarize the results within the AI response.
+
+Backend: Upgrade system prompt with personality — Rewrite the AI system prompt to give WinWi AI a distinct personality: friendly, knowledgeable, encouraging, uses emojis naturally, gives actionable advice, and feels like a trusted CPA mentor. Include personality traits that make responses feel human and engaging.
+
+Frontend: Add image upload to chat — Add a camera/image button to the chat input area, support file picker and drag-and-drop, preview the image before sending, and transmit as base64 to the backend.
+
+Frontend: Upgrade chat UI for rich responses — Support rendering of formatted analysis cards (offer analysis results, web search summaries), clickable links, and better visual formatting of AI responses.
+
+Integration wiring — Connect the image analysis and web search capabilities to the existing chat flow so the AI automatically detects when to use each tool (image attached → analyze offer, user asks about legitimacy → search web).
