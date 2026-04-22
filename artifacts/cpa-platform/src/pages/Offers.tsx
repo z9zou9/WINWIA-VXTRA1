@@ -952,8 +952,8 @@ function buildPartners(): OfferwallPartner[] {
       bgPattern: "linear-gradient(145deg, #001022 0%, #002340 50%, #001022 100%)",
       logoNode: (
         <div
-          className="w-full h-full flex items-center justify-center rounded-lg p-1"
-          style={{ background: "linear-gradient(145deg, #ffffff 0%, #e3f2fd 100%)", boxShadow: "inset 0 0 0 1px rgba(29,161,242,0.45), 0 4px 12px rgba(29,161,242,0.25)" }}
+          className="w-full h-full flex items-center justify-center"
+          style={{ filter: "drop-shadow(0 6px 14px rgba(29,161,242,0.45))" }}
         >
           <img src={`${BASE}taskwall-logo.png`} alt="TaskWall" className="w-full h-full object-contain" />
         </div>
