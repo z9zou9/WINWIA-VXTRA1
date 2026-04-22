@@ -798,7 +798,10 @@ function buildPartners(): OfferwallPartner[] {
       avgPayout: "$6.50",
       bgPattern: "linear-gradient(145deg, #020f14 0%, #051e26 50%, #020f14 100%)",
       logoNode: (
-        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+        <div
+          className="w-full h-full flex items-center justify-center rounded-lg p-1"
+          style={{ background: "radial-gradient(circle at 50% 35%, #053744 0%, #020f14 100%)", boxShadow: "inset 0 0 0 1px rgba(6,182,212,0.25)" }}
+        >
           <img src={`${BASE}adtowall-logo.png`} alt="AdTowall" className="w-full h-full object-contain" />
         </div>
       ),
@@ -844,7 +847,10 @@ function buildPartners(): OfferwallPartner[] {
       avgPayout: "$4.20",
       bgPattern: "linear-gradient(145deg, #1a0a00 0%, #2d1300 50%, #1a0a00 100%)",
       logoNode: (
-        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+        <div
+          className="w-full h-full flex items-center justify-center rounded-lg p-1"
+          style={{ background: "radial-gradient(circle at 50% 35%, #341700 0%, #160800 100%)", boxShadow: "inset 0 0 0 1px rgba(249,115,22,0.30)" }}
+        >
           <img src={`${BASE}pixylabs-logo.png`} alt="Pixylabs" className="w-full h-full object-contain" />
         </div>
       ),
@@ -867,7 +873,10 @@ function buildPartners(): OfferwallPartner[] {
       avgPayout: "$3.80",
       bgPattern: "linear-gradient(145deg, #00091a 0%, #001633 50%, #00091a 100%)",
       logoNode: (
-        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+        <div
+          className="w-full h-full flex items-center justify-center rounded-lg p-1"
+          style={{ background: "radial-gradient(circle at 50% 35%, #001a3d 0%, #00060f 100%)", boxShadow: "inset 0 0 0 1px rgba(59,130,246,0.30)" }}
+        >
           <img src={`${BASE}adswedmedia-logo.png`} alt="AdSwedMedia" className="w-full h-full object-contain" />
         </div>
       ),
@@ -890,7 +899,10 @@ function buildPartners(): OfferwallPartner[] {
       avgPayout: "$2.90",
       bgPattern: "linear-gradient(145deg, #1a0f00 0%, #2d1c00 50%, #1a0f00 100%)",
       logoNode: (
-        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+        <div
+          className="w-full h-full flex items-center justify-center rounded-lg p-1"
+          style={{ background: "radial-gradient(circle at 50% 35%, #2d1c00 0%, #110a00 100%)", boxShadow: "inset 0 0 0 1px rgba(245,158,11,0.30)" }}
+        >
           <img src={`${BASE}ovnix-logo.png`} alt="Ovnix" className="w-full h-full object-contain" />
         </div>
       ),
@@ -913,7 +925,10 @@ function buildPartners(): OfferwallPartner[] {
       avgPayout: "$3.10",
       bgPattern: "linear-gradient(145deg, #14001a 0%, #260033 50%, #14001a 100%)",
       logoNode: (
-        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+        <div
+          className="w-full h-full flex items-center justify-center rounded-lg p-1"
+          style={{ background: "radial-gradient(circle at 50% 35%, #2a0040 0%, #100018 100%)", boxShadow: "inset 0 0 0 1px rgba(168,85,247,0.30)" }}
+        >
           <img src={`${BASE}zadfly-logo.png`} alt="Zadfly" className="w-full h-full object-contain" />
         </div>
       ),
