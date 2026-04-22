@@ -601,6 +601,76 @@ export const AdminListConversionsResponse = zod.object({
 });
 
 /**
+ * @summary Admin - real-time list of completed offers across all networks
+ */
+export const adminListLiveCompletionsQueryRangeDefault = `all`;
+export const adminListLiveCompletionsQueryPageDefault = 1;
+export const adminListLiveCompletionsQueryLimitDefault = 20;
+
+export const AdminListLiveCompletionsQueryParams = zod.object({
+  range: zod
+    .enum(["all", "today", "week", "month"])
+    .default(adminListLiveCompletionsQueryRangeDefault),
+  page: zod.coerce.number().default(adminListLiveCompletionsQueryPageDefault),
+  limit: zod.coerce.number().default(adminListLiveCompletionsQueryLimitDefault),
+});
+
+export const AdminListLiveCompletionsResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      offerTitle: zod.string(),
+      userId: zod.string(),
+      userEmail: zod.string().nullish(),
+      network: zod.string(),
+      amount: zod.number(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+  total: zod.number(),
+  totalRevenue: zod.number(),
+  page: zod.number(),
+  limit: zod.number(),
+  totalPages: zod.number(),
+});
+
+/**
+ * @summary Admin - look up users / pending payouts by wallet address
+ */
+export const AdminWalletLookupQueryParams = zod.object({
+  address: zod.coerce.string(),
+});
+
+export const AdminWalletLookupResponse = zod.object({
+  users: zod.array(
+    zod.object({
+      id: zod.string(),
+      email: zod.string().nullish(),
+    }),
+  ),
+  pendingWithdrawals: zod.array(
+    zod.object({
+      id: zod.number(),
+      user_id: zod.string(),
+      email: zod.string().nullish(),
+      amount: zod.number(),
+      method: zod.string(),
+      created_at: zod.coerce.date(),
+    }),
+  ),
+  pendingOffers: zod.array(
+    zod.object({
+      offer_name: zod.string(),
+      source: zod.string(),
+      times_done: zod.number(),
+      total_amount: zod.number(),
+    }),
+  ),
+  totalPendingPayout: zod.number(),
+  totalOffersValue: zod.number(),
+});
+
+/**
  * @summary Admin - get analytics data
  */
 export const adminGetAnalyticsQueryPeriodDefault = `30d`;

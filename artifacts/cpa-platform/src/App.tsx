@@ -34,6 +34,7 @@ import AdminPushNotification from "./pages/admin/AdminPushNotification";
 import AdminBannedWallets from "./pages/admin/AdminBannedWallets";
 import AdminCoupons from "./pages/admin/AdminCoupons";
 import AdminClans from "./pages/admin/AdminClans";
+import AdminLiveOffers from "./pages/admin/AdminLiveOffers";
 import Clans from "./pages/Clans";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
@@ -128,6 +129,7 @@ function Router() {
           <Route path="/admin" component={AdminDashboard} />
           <Route path="/admin/offers" component={AdminOffers} />
           <Route path="/admin/withdrawals" component={AdminWithdrawals} />
+          <Route path="/admin/live-offers" component={AdminLiveOffers} />
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/admin/fraud" component={AdminFraud} />
           <Route path="/admin/conversions" component={AdminConversions} />

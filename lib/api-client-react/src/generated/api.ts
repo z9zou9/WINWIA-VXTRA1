@@ -25,12 +25,14 @@ import type {
   AdminGetTrafficParams,
   AdminListConversionsParams,
   AdminListFraudEventsParams,
+  AdminListLiveCompletionsParams,
   AdminListOffersParams,
   AdminListUsersParams,
   AdminListWithdrawalsParams,
   AdminOfferListResponse,
   AdminUser,
   AdminUserListResponse,
+  AdminWalletLookupParams,
   AdminWithdrawalListResponse,
   AnalyticsResponse,
   AuthUserEnvelope,
@@ -47,6 +49,7 @@ import type {
   HealthStatus,
   ListMyNotificationsParams,
   ListOffersParams,
+  LiveCompletionsResponse,
   LogoutSuccess,
   MobileTokenExchangeRequest,
   MobileTokenExchangeSuccess,
@@ -66,6 +69,7 @@ import type {
   UpdateUserStatusRequest,
   UpdateWithdrawalStatusRequest,
   UserProfile,
+  WalletLookupResponse,
   Withdrawal,
   WithdrawalListResponse,
 } from "./api.schemas";
@@ -2617,6 +2621,206 @@ export function useAdminListConversions<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getAdminListConversionsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Admin - real-time list of completed offers across all networks
+ */
+export const getAdminListLiveCompletionsUrl = (
+  params?: AdminListLiveCompletionsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/live-completions?${stringifiedParams}`
+    : `/api/admin/live-completions`;
+};
+
+export const adminListLiveCompletions = async (
+  params?: AdminListLiveCompletionsParams,
+  options?: RequestInit,
+): Promise<LiveCompletionsResponse> => {
+  return customFetch<LiveCompletionsResponse>(
+    getAdminListLiveCompletionsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getAdminListLiveCompletionsQueryKey = (
+  params?: AdminListLiveCompletionsParams,
+) => {
+  return [`/api/admin/live-completions`, ...(params ? [params] : [])] as const;
+};
+
+export const getAdminListLiveCompletionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminListLiveCompletions>>,
+  TError = ErrorType<void>,
+>(
+  params?: AdminListLiveCompletionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListLiveCompletions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getAdminListLiveCompletionsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof adminListLiveCompletions>>
+  > = ({ signal }) =>
+    adminListLiveCompletions(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminListLiveCompletions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminListLiveCompletionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminListLiveCompletions>>
+>;
+export type AdminListLiveCompletionsQueryError = ErrorType<void>;
+
+/**
+ * @summary Admin - real-time list of completed offers across all networks
+ */
+
+export function useAdminListLiveCompletions<
+  TData = Awaited<ReturnType<typeof adminListLiveCompletions>>,
+  TError = ErrorType<void>,
+>(
+  params?: AdminListLiveCompletionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListLiveCompletions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminListLiveCompletionsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Admin - look up users / pending payouts by wallet address
+ */
+export const getAdminWalletLookupUrl = (params: AdminWalletLookupParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/wallet-lookup?${stringifiedParams}`
+    : `/api/admin/wallet-lookup`;
+};
+
+export const adminWalletLookup = async (
+  params: AdminWalletLookupParams,
+  options?: RequestInit,
+): Promise<WalletLookupResponse> => {
+  return customFetch<WalletLookupResponse>(getAdminWalletLookupUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getAdminWalletLookupQueryKey = (
+  params?: AdminWalletLookupParams,
+) => {
+  return [`/api/admin/wallet-lookup`, ...(params ? [params] : [])] as const;
+};
+
+export const getAdminWalletLookupQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminWalletLookup>>,
+  TError = ErrorType<void>,
+>(
+  params: AdminWalletLookupParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminWalletLookup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getAdminWalletLookupQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof adminWalletLookup>>
+  > = ({ signal }) => adminWalletLookup(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminWalletLookup>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminWalletLookupQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminWalletLookup>>
+>;
+export type AdminWalletLookupQueryError = ErrorType<void>;
+
+/**
+ * @summary Admin - look up users / pending payouts by wallet address
+ */
+
+export function useAdminWalletLookup<
+  TData = Awaited<ReturnType<typeof adminWalletLookup>>,
+  TError = ErrorType<void>,
+>(
+  params: AdminWalletLookupParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminWalletLookup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminWalletLookupQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

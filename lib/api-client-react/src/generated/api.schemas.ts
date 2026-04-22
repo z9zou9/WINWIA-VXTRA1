@@ -455,6 +455,54 @@ export interface AdminConversionListResponse {
   limit: number;
 }
 
+export interface LiveCompletionItem {
+  id: number;
+  offerTitle: string;
+  userId: string;
+  userEmail?: string | null;
+  network: string;
+  amount: number;
+  createdAt: string;
+}
+
+export interface LiveCompletionsResponse {
+  items: LiveCompletionItem[];
+  total: number;
+  totalRevenue: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export type WalletLookupResponseUsersItem = {
+  id: string;
+  email?: string | null;
+};
+
+export type WalletLookupResponsePendingWithdrawalsItem = {
+  id: number;
+  user_id: string;
+  email?: string | null;
+  amount: number;
+  method: string;
+  created_at: string;
+};
+
+export type WalletLookupResponsePendingOffersItem = {
+  offer_name: string;
+  source: string;
+  times_done: number;
+  total_amount: number;
+};
+
+export interface WalletLookupResponse {
+  users: WalletLookupResponseUsersItem[];
+  pendingWithdrawals: WalletLookupResponsePendingWithdrawalsItem[];
+  pendingOffers: WalletLookupResponsePendingOffersItem[];
+  totalPendingPayout: number;
+  totalOffersValue: number;
+}
+
 export interface DailyStat {
   date: string;
   revenue: number;
@@ -536,6 +584,20 @@ export interface TrafficAnalytics {
   totalPending: number;
   conversionRate: number;
   daily: TrafficDailyPoint[];
+}
+
+export interface Coupon {
+  id: number;
+  code: string;
+  amountUsd: string;
+  isRedeemed: boolean;
+  /** @nullable */
+  redeemedBy?: string | null;
+  /** @nullable */
+  redeemedByEmail?: string | null;
+  /** @nullable */
+  redeemedAt?: string | null;
+  createdAt: string;
 }
 
 /**
@@ -651,6 +713,26 @@ export const AdminListConversionsStatus = {
   completed: "completed",
   rejected: "rejected",
 } as const;
+
+export type AdminListLiveCompletionsParams = {
+  range?: AdminListLiveCompletionsRange;
+  page?: number;
+  limit?: number;
+};
+
+export type AdminListLiveCompletionsRange =
+  (typeof AdminListLiveCompletionsRange)[keyof typeof AdminListLiveCompletionsRange];
+
+export const AdminListLiveCompletionsRange = {
+  all: "all",
+  today: "today",
+  week: "week",
+  month: "month",
+} as const;
+
+export type AdminWalletLookupParams = {
+  address: string;
+};
 
 export type AdminGetAnalyticsParams = {
   period?: AdminGetAnalyticsPeriod;

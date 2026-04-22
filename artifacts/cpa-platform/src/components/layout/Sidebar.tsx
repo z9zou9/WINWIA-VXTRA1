@@ -69,6 +69,7 @@ const PERSONAL_ITEMS = [
 const PRIORITY_ADMIN_ITEMS = [
   { label: "Overview",    href: "/admin",              icon: LineChart   },
   { label: "Withdrawals", href: "/admin/withdrawals",  icon: ListOrdered },
+  { label: "Live Offers", href: "/admin/live-offers",  icon: Flame       },
 ];
 
 const OTHER_ADMIN_ITEMS = [
@@ -202,6 +203,7 @@ function PriorityLink({ item, location, badge }: { item: PlainItem; location: st
   const PRIORITY_COLORS: Record<string, { color: string; bg: string; border: string }> = {
     "/admin":             { color: "#a78bfa", bg: "rgba(167,139,250,0.12)", border: "rgba(167,139,250,0.25)" },
     "/admin/withdrawals": { color: "#f87171", bg: "rgba(248,113,113,0.12)", border: "rgba(248,113,113,0.25)" },
+    "/admin/live-offers": { color: "#fb923c", bg: "rgba(251,146,60,0.12)",  border: "rgba(251,146,60,0.25)"  },
   };
 
   const cfg = PRIORITY_COLORS[item.href] ?? { color: "#94a3b8", bg: "transparent", border: "transparent" };

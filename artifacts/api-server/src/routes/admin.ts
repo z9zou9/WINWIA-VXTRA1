@@ -529,6 +529,89 @@ router.get("/admin/conversions", async (req: Request, res: Response) => {
 });
 
 
+// ── Live Completions feed ───────────────────────────────────────────────────
+// Real-time stream of every completed offer across all networks.
+// Network is parsed from the conversion's clickId prefix
+// (e.g. "clickwall:<userId>:<txid>") falling back to postback_data->>'source'.
+router.get("/admin/live-completions", async (req: Request, res: Response) => {
+  if (!(await requireAdmin(req, res))) return;
+
+  const range = String(req.query.range ?? "all");
+  const page  = Math.max(1, parseInt(String(req.query.page  ?? "1")));
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "20"))));
+  const offset = (page - 1) * limit;
+
+  let since: Date | null = null;
+  if (range === "today") {
+    since = new Date(); since.setHours(0, 0, 0, 0);
+  } else if (range === "week") {
+    since = new Date(); since.setDate(since.getDate() - 7);
+  } else if (range === "month") {
+    since = new Date(); since.setDate(since.getDate() - 30);
+  }
+
+  const conds = [eq(conversionsTable.status, "completed")];
+  if (since) conds.push(sql`${conversionsTable.createdAt} >= ${since}`);
+
+  const items = await db
+    .select({
+      id:         conversionsTable.id,
+      clickId:    conversionsTable.clickId,
+      userId:     conversionsTable.userId,
+      userEmail:  usersTable.email,
+      offerTitle: offersTable.title,
+      postbackData: conversionsTable.postbackData,
+      amount:     conversionsTable.amount,
+      createdAt:  conversionsTable.createdAt,
+    })
+    .from(conversionsTable)
+    .leftJoin(offersTable, eq(conversionsTable.offerId, offersTable.id))
+    .leftJoin(usersTable,  eq(conversionsTable.userId,  usersTable.id))
+    .where(and(...conds))
+    .orderBy(desc(conversionsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const [{ value: total }] = await db
+    .select({ value: count() })
+    .from(conversionsTable)
+    .where(and(...conds));
+
+  // Sum revenue across the entire range (not just this page) so "Revenue" tile
+  // is meaningful as users paginate.
+  const [{ revenue }] = await db
+    .select({ revenue: sql<string>`COALESCE(SUM(${conversionsTable.amount}), 0)` })
+    .from(conversionsTable)
+    .where(and(...conds));
+
+  const totalPages = Math.max(1, Math.ceil(Number(total) / limit));
+
+  res.json({
+    items: items.map((c) => {
+      const prefix = (c.clickId ?? "").split(":")[0]?.toLowerCase() ?? "";
+      const pdata  = (c.postbackData ?? {}) as Record<string, unknown>;
+      const network =
+        prefix && prefix !== c.clickId
+          ? prefix
+          : (typeof pdata.source === "string" ? (pdata.source as string) : "unknown");
+      return {
+        id:         c.id,
+        offerTitle: c.offerTitle ?? "Unknown Offer",
+        userId:     c.userId,
+        userEmail:  c.userEmail ?? null,
+        network,
+        amount:     parseFloat(String(c.amount)),
+        createdAt:  c.createdAt,
+      };
+    }),
+    total,
+    totalRevenue: parseFloat(String(revenue)),
+    page,
+    limit,
+    totalPages,
+  });
+});
+
 router.get("/admin/wallet-lookup", async (req: Request, res: Response) => {
   if (!(await requireAdmin(req, res))) return;
 

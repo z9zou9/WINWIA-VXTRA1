@@ -662,6 +662,61 @@ paths:
         '403':
           description: Forbidden
 
+  /admin/live-completions:
+    get:
+      tags: [Admin]
+      operationId: adminListLiveCompletions
+      summary: Admin - real-time list of completed offers across all networks
+      parameters:
+        - name: range
+          in: query
+          schema:
+            type: string
+            enum: [all, today, week, month]
+            default: all
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Live completions feed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveCompletionsResponse'
+        '403':
+          description: Forbidden
+
+  /admin/wallet-lookup:
+    get:
+      tags: [Admin]
+      operationId: adminWalletLookup
+      summary: Admin - look up users / pending payouts by wallet address
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Wallet lookup result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletLookupResponse'
+        '400':
+          description: Missing address
+        '403':
+          description: Forbidden
+
   /admin/analytics:
     get:
       tags: [Admin]
@@ -1392,6 +1447,100 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    LiveCompletionsResponse:
+      type: object
+      required: [items, total, totalRevenue, page, limit, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveCompletionItem'
+        total:
+          type: integer
+        totalRevenue:
+          type: number
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalPages:
+          type: integer
+
+    LiveCompletionItem:
+      type: object
+      required: [id, offerTitle, userId, network, amount, createdAt]
+      properties:
+        id:
+          type: integer
+        offerTitle:
+          type: string
+        userId:
+          type: string
+        userEmail:
+          type: string
+          nullable: true
+        network:
+          type: string
+        amount:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+
+    WalletLookupResponse:
+      type: object
+      required: [users, pendingWithdrawals, pendingOffers, totalPendingPayout, totalOffersValue]
+      properties:
+        users:
+          type: array
+          items:
+            type: object
+            required: [id]
+            properties:
+              id:
+                type: string
+              email:
+                type: string
+                nullable: true
+        pendingWithdrawals:
+          type: array
+          items:
+            type: object
+            required: [id, user_id, amount, method, created_at]
+            properties:
+              id:
+                type: integer
+              user_id:
+                type: string
+              email:
+                type: string
+                nullable: true
+              amount:
+                type: number
+              method:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+        pendingOffers:
+          type: array
+          items:
+            type: object
+            required: [offer_name, source, times_done, total_amount]
+            properties:
+              offer_name:
+                type: string
+              source:
+                type: string
+              times_done:
+                type: integer
+              total_amount:
+                type: number
+        totalPendingPayout:
+          type: number
+        totalOffersValue:
+          type: number
 
     AnalyticsResponse:
       type: object
