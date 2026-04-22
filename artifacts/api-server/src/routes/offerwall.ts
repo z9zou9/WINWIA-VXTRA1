@@ -133,8 +133,26 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     offery: !!cfg("OFFERY_API_KEY"),
     pixylabs: !!cfg("PIXYLABS_PUBLISHER_ID"),
     adswedmedia: !!cfg("ADSWEDMEDIA_PUBLIC_KEY"),
+    ovnix: !!cfg("OVNIX_PUBLISHER_KEY"),
     _settings: {},
   });
+});
+
+// ── Ovnix URL endpoint ──────────────────────────────────────────────────────
+// Hosted offerwall: https://offerwall.ovnix.io?pk=[PUB_KEY]&sub1=[USER_ID]
+router.get("/offerwall/ovnix-url", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const pk = cfg("OVNIX_PUBLISHER_KEY");
+  if (!pk) {
+    res.status(503).json({ error: "Ovnix not configured" });
+    return;
+  }
+  const url = `https://offerwall.ovnix.io?pk=${encodeURIComponent(pk)}&sub1=${encodeURIComponent(String(req.user.id))}`;
+  void trackOfferwallOpen(req.user.id, "ovnix");
+  res.json({ url });
 });
 
 // ── AdSwedMedia URL endpoint ────────────────────────────────────────────────
@@ -434,7 +452,7 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   }
 
   const userId = encodeURIComponent(req.user.id);
-  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null };
+  const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null };
 
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
@@ -456,6 +474,11 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const adswedPublicKey = cfg("ADSWEDMEDIA_PUBLIC_KEY");
   if (adswedPublicKey) {
     urls.adswedmedia = `https://adswedmedia.com/offer/${encodeURIComponent(adswedPublicKey)}/${userId}`;
+  }
+
+  const ovnixPk = cfg("OVNIX_PUBLISHER_KEY");
+  if (ovnixPk) {
+    urls.ovnix = `https://offerwall.ovnix.io?pk=${encodeURIComponent(ovnixPk)}&sub1=${userId}`;
   }
 
   res.setHeader("Cache-Control", "no-store");
@@ -841,6 +864,85 @@ router.get("/postback/adswedmedia", async (req: Request, res: Response) => {
     res.type("text/plain").send(result === "dup" ? "DUP" : "OK");
   } catch (err) {
     logger.error({ err, subId, transId }, "AdSwedMedia postback failed");
+    res.status(500).type("text/plain").send("ERROR");
+  }
+});
+
+// ── Ovnix Postback ──────────────────────────────────────────────────────────
+// Ovnix sends GET to /api/postback/ovnix?user_id=&payout=&txid=&offer_name=
+//   &status=&user_ip=&country=
+// Status: "1" = valid (credit), "2" = invalid (chargeback — subtract, floor at 0).
+// No signature available — endpoint is open (rate-limited upstream).
+router.get("/postback/ovnix", async (req: Request, res: Response) => {
+  const q = req.query as Record<string, string | undefined>;
+  const userId    = q.user_id;
+  const payoutRaw = q.payout;
+  const txid      = q.txid;
+  const status    = q.status ?? "1";
+  const offerName = q.offer_name ?? "Ovnix offer";
+
+  if (!userId || !txid || payoutRaw == null) {
+    logger.warn({ q }, "Ovnix postback missing required params");
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+  if (userId.length > 255 || txid.length > 120) {
+    res.status(400).type("text/plain").send("BAD_REQUEST");
+    return;
+  }
+
+  const payoutUsd = Math.abs(Number(payoutRaw));
+  if (!isFinite(payoutUsd)) {
+    res.status(400).type("text/plain").send("BAD_PAYOUT");
+    return;
+  }
+
+  const clickId = `ovnix:${txid}`;
+  const isChargeback = status === "2";
+
+  try {
+    const [user] = await db.select({ id: usersTable.id })
+      .from(usersTable).where(eq(usersTable.id, userId));
+    if (!user) {
+      logger.warn({ userId, txid }, "Ovnix postback for unknown user");
+      res.status(404).type("text/plain").send("USER_NOT_FOUND");
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(conversionsTable).values({
+        clickId,
+        userId,
+        amount: String(isChargeback ? -payoutUsd : payoutUsd),
+        status: isChargeback ? "chargeback" : "completed",
+        postbackData: { ...q, source: "ovnix", offer_name: offerName },
+      }).onConflictDoNothing({ target: conversionsTable.clickId }).returning({ id: conversionsTable.id });
+
+      if (inserted.length === 0) return "dup";
+
+      if (payoutUsd > 0) {
+        await tx.insert(userProfilesTable)
+          .values({ userId, balance: "0", totalEarned: "0" })
+          .onConflictDoNothing();
+        if (isChargeback) {
+          await tx.update(userProfilesTable).set({
+            balance: sql`GREATEST(${userProfilesTable.balance} - ${payoutUsd}, 0)`,
+          }).where(eq(userProfilesTable.userId, userId));
+        } else {
+          await tx.update(userProfilesTable).set({
+            balance: sql`${userProfilesTable.balance} + ${payoutUsd}`,
+            totalEarned: sql`${userProfilesTable.totalEarned} + ${payoutUsd}`,
+          }).where(eq(userProfilesTable.userId, userId));
+        }
+      }
+      return "ok";
+    });
+
+    logger.info({ userId, txid, payoutUsd, isChargeback, offerName, result },
+      result === "dup" ? "Ovnix postback duplicate" : "Ovnix conversion processed");
+    res.type("text/plain").send("OK");
+  } catch (err) {
+    logger.error({ err, userId, txid }, "Ovnix postback failed");
     res.status(500).type("text/plain").send("ERROR");
   }
 });

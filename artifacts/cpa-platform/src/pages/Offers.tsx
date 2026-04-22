@@ -13,7 +13,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; _settings?: Record<string, NetworkAdminSettings> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -21,7 +21,7 @@ function useOfferwallStatus() {
     fetch(`${API_BASE}/offerwall/status`, { credentials: "include" })
       .then(r => r.json())
       .then((d: OfferwallStatus) => setStatus(d))
-      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false }));
+      .catch(() => setStatus({ adtowall: false, offery: false, pixylabs: false, adswedmedia: false, ovnix: false }));
   }, []);
   return status;
 }
@@ -876,6 +876,29 @@ function buildPartners(): OfferwallPartner[] {
       setupUrl: "https://adswedmedia.com",
       envKey: "ADSWEDMEDIA_PUBLIC_KEY",
       statusKey: "adswedmedia" as const,
+    },
+    {
+      id: "ovnix",
+      name: "Ovnix",
+      tagline: "Fresh offers, fast payouts",
+      accentColor: "#f59e0b",
+      glowColor: "rgba(245,158,11,0.30)",
+      badgeLabel: "New",
+      badgeBg: "linear-gradient(135deg, #d97706, #f59e0b)",
+      badgeText: "#fff",
+      offerCount: "150+",
+      avgPayout: "$2.90",
+      bgPattern: "linear-gradient(145deg, #1a0f00 0%, #2d1c00 50%, #1a0f00 100%)",
+      logoNode: (
+        <div className="w-full h-full flex items-center justify-center bg-white rounded-lg p-1">
+          <img src={`${BASE}ovnix-logo.png`} alt="Ovnix" className="w-full h-full object-contain" />
+        </div>
+      ),
+      embedUrl: undefined,
+      apiEndpoint: `${API_BASE}/offerwall/ovnix-url`,
+      setupUrl: "https://ovnix.io",
+      envKey: "OVNIX_PUBLISHER_KEY",
+      statusKey: "ovnix" as const,
     },
   ];
 }
