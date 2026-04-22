@@ -1004,29 +1004,10 @@ function buildPartners(): OfferwallPartner[] {
       bgPattern: "linear-gradient(145deg, #190029 0%, #2b0040 50%, #190029 100%)",
       logoNode: (
         <div
-          className="w-full h-full flex items-center justify-center rounded-[22%]"
-          style={{
-            background: "linear-gradient(135deg, #f472b6 0%, #a855f7 50%, #6366f1 100%)",
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35), inset 0 -2px 6px rgba(0,0,0,0.25), 0 8px 20px rgba(168,85,247,0.55)",
-          }}
+          className="w-full h-full flex items-center justify-center"
+          style={{ filter: "drop-shadow(0 6px 14px rgba(168,85,247,0.55))" }}
         >
-          <svg viewBox="0 0 100 100" className="w-[68%] h-[68%]" aria-label="Playtime Ads">
-            <defs>
-              <linearGradient id="ptShine" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity="0.85" />
-              </linearGradient>
-              <filter id="ptShadow" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#4c1d95" floodOpacity="0.45" />
-              </filter>
-            </defs>
-            <circle cx="50" cy="50" r="40" fill="rgba(255,255,255,0.18)" />
-            <polygon
-              points="38,28 38,72 76,50"
-              fill="url(#ptShine)"
-              filter="url(#ptShadow)"
-            />
-          </svg>
+          <img src={`${BASE}playtime-logo.png`} alt="Playtime Ads" className="w-full h-full object-contain" />
         </div>
       ),
       embedUrl: undefined,
