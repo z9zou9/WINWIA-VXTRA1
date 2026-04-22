@@ -5,6 +5,7 @@ import { logger } from "./logger.js";
 const SETTING_KEYS = [
   "ADSWEDMEDIA_API_KEY",
   "ADTOWALL_WALL_ID",
+  "ADTOWALL_API_KEY",
   "OFFERY_APP_ID",
   "OVNIX_APP_ID",
   "PIXYLABS_APP_ID",
