@@ -25,7 +25,7 @@ const VISA_PRESETS = [1, 5, 10, 15];
 const METHODS: MethodConfig[] = [
   {
     id: "binance", name: "Binance", label: "Binance Pay ID / Email", placeholder: "Binance ID or email", min: 0.10,
-    logo: <img src={`${BASE}logos/bitcoin.jpg`} alt="Binance" className="w-full h-full object-cover" />,
+    logo: <img src={`${BASE}logos/binance.png`} alt="Binance" className="w-full h-full object-cover" />,
   },
   {
     id: "cwallet", name: "CWallet", label: "CWallet Address / ID", placeholder: "CWallet ID", min: 0.10,
