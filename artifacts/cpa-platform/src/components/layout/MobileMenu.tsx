@@ -4,7 +4,7 @@ import {
   Home, Gift, CreditCard, User, Activity, X,
   LineChart, Users, Briefcase, ListOrdered, ShieldAlert,
   BarChart3, MessageSquare, ScrollText, Percent, Globe, Coins, Flame, Bell,
-  Tag, Ban, Ticket, Swords, ChevronDown, RotateCcw, Gauge,
+  Tag, Ban, Ticket, Swords, ChevronDown, RotateCcw, Gauge, Layers,
 } from "lucide-react";
 import { useAuth } from "@workspace/replit-auth-web";
 import { useTheme } from "@/lib/theme";
@@ -94,6 +94,7 @@ const OTHER_ADMIN_ITEMS = [
   { label: "System Logs",        href: "/admin/logs",               icon: ScrollText   },
   { label: "Send Points",        href: "/admin/send-points",        icon: Coins        },
   { label: "Point Discount",     href: "/admin/point-discount",     icon: Tag          },
+  { label: "Offerwall Partners", href: "/admin/offerwall-partners", icon: Layers       },
   { label: "Offerwall Rates",    href: "/admin/offerwall-rates",    icon: Gauge        },
   { label: "Push Notifications", href: "/admin/push-notifications", icon: Bell         },
   { label: "Banned Wallets",     href: "/admin/banned-wallets",     icon: Ban          },

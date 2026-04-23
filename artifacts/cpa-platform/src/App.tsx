@@ -37,6 +37,7 @@ import AdminClans from "./pages/admin/AdminClans";
 import AdminLiveOffers from "./pages/admin/AdminLiveOffers";
 import AdminManualRefund from "./pages/admin/AdminManualRefund";
 import AdminOfferwallRates from "./pages/admin/AdminOfferwallRates";
+import AdminOfferwallPartners from "./pages/admin/AdminOfferwallPartners";
 import Clans from "./pages/Clans";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
@@ -142,6 +143,7 @@ function Router() {
           <Route path="/admin/send-points" component={AdminSendPoints} />
           <Route path="/admin/point-discount" component={AdminPointDiscount} />
           <Route path="/admin/offerwall-rates" component={AdminOfferwallRates} />
+          <Route path="/admin/offerwall-partners" component={AdminOfferwallPartners} />
           <Route path="/admin/push-notifications" component={AdminPushNotification} />
           <Route path="/admin/banned-wallets" component={AdminBannedWallets} />
           <Route path="/admin/coupons" component={AdminCoupons} />

@@ -23,6 +23,12 @@ import { eq, count, desc, and, sql, or, ilike, inArray, gte } from "drizzle-orm"
 import { runBatchAnalysis } from "../lib/intelligence.js";
 import { sendPushToAll, sendPushToUser } from "./push.js";
 import { setOfferwallRatesCache } from "../lib/offerwallRates.js";
+import {
+  readOfferwallPartnerSettings,
+  writeOfferwallPartnerSettings,
+  OFFERWALL_PARTNER_IDS,
+  type PartnerSettingsMap,
+} from "../lib/offerwallPartnerSettings.js";
 
 const router: IRouter = Router();
 
@@ -1175,6 +1181,69 @@ router.put("/admin/offerwall-rates", async (req: Request, res: Response) => {
   });
   logger.info({ updated: Object.keys(incoming), adminId: admin.id }, "Offerwall rates updated");
   res.json({ rates: current });
+});
+
+// ── Offerwall partner settings (visibility + sort order) ─────────────────────
+// Stored as a single jsonb blob under platform_settings key
+// `offerwall_partner_settings`. Shape: { [id]: { isVisible: bool, sortOrder: number } }
+// Consumed by GET /offerwall/status which exposes the map under `_settings`
+// for the public Offers page to filter and sort partner cards.
+router.get("/admin/offerwall-partner-settings", async (req: Request, res: Response) => {
+  if (!(await requireAdmin(req, res))) return;
+  const settings = await readOfferwallPartnerSettings();
+  res.json({ settings, partnerIds: OFFERWALL_PARTNER_IDS });
+});
+
+router.put("/admin/offerwall-partner-settings", async (req: Request, res: Response) => {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+  const body = req.body as { settings?: unknown };
+  if (!body.settings || typeof body.settings !== "object" || Array.isArray(body.settings)) {
+    res.status(400).json({ error: "settings must be an object keyed by partner id" });
+    return;
+  }
+  const incoming = body.settings as Record<string, unknown>;
+  // Validate each entry's shape, but only require the fields that are present —
+  // the read-then-merge pattern allows partial updates safely.
+  const current = await readOfferwallPartnerSettings();
+  const merged: PartnerSettingsMap = { ...current };
+  for (const [id, raw] of Object.entries(incoming)) {
+    if (!(OFFERWALL_PARTNER_IDS as readonly string[]).includes(id)) {
+      res.status(400).json({ error: `Unknown partner id: ${id}` });
+      return;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      res.status(400).json({ error: `Invalid settings for ${id}` });
+      return;
+    }
+    const o = raw as Record<string, unknown>;
+    const next = { ...merged[id]! };
+    if ("isVisible" in o) {
+      if (typeof o.isVisible !== "boolean") {
+        res.status(400).json({ error: `${id}: isVisible must be boolean` });
+        return;
+      }
+      next.isVisible = o.isVisible;
+    }
+    if ("sortOrder" in o) {
+      const so = Number(o.sortOrder);
+      if (!isFinite(so)) {
+        res.status(400).json({ error: `${id}: sortOrder must be a number` });
+        return;
+      }
+      next.sortOrder = Math.round(so);
+    }
+    merged[id] = next;
+  }
+  await writeOfferwallPartnerSettings(merged);
+  await db.insert(adminLogsTable).values({
+    adminId: admin.id,
+    action: "update_offerwall_partner_settings",
+    targetType: "platform_settings",
+    details: { updated: Object.keys(incoming) },
+  });
+  logger.info({ updated: Object.keys(incoming), adminId: admin.id }, "Offerwall partner settings updated");
+  res.json({ settings: merged });
 });
 
 

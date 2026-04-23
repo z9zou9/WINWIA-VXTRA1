@@ -7,6 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { cfg } from "../lib/config.js";
 import { applyOfferwallRate } from "../lib/offerwallRates.js";
+import { readOfferwallPartnerSettings } from "../lib/offerwallPartnerSettings.js";
 
 async function trackOfferwallOpen(userId: string, network: string): Promise<void> {
   try {
@@ -129,6 +130,9 @@ function parseCookieHeader(rawCookies: string[]): string {
 const router: IRouter = Router();
 
 router.get("/offerwall/status", async (_req: Request, res: Response) => {
+  // Pull admin-configured visibility + sortOrder per partner so the public
+  // Offers page can hide and reorder partner cards without a redeploy.
+  const settings = await readOfferwallPartnerSettings();
   res.json({
     adtowall: !!cfg("ADTOWALL_WALL_ID"),
     offery: !!cfg("OFFERY_API_KEY"),
@@ -140,7 +144,7 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     upwall: !!cfg("UPWALL_APP_ID"),
     playtime: !!cfg("PLAYTIME_APP_ID"),
     clickwall: !!cfg("CLICKWALL_APP_ID"),
-    _settings: {},
+    _settings: settings,
   });
 });
 
