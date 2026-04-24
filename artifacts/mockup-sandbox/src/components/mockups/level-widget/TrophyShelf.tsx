@@ -128,7 +128,7 @@ export function TrophyShelf() {
                 <div className="w-full bg-black/40 rounded-full h-1.5 overflow-hidden mb-2 shadow-inner border border-white/5">
                   <motion.div 
                     initial={{ width: 0 }}
-                    animate={{ width: \`\${MOCK.progressPercent}%\` }}
+                    animate={{ width: `${MOCK.progressPercent}%` }}
                     transition={{ duration: 1, delay: 0.5 }}
                     className="h-full rounded-full relative"
                     style={{ backgroundColor: activeLevelData.color }}
@@ -177,12 +177,12 @@ export function TrophyShelf() {
               return (
                 <div 
                   key={lvl.level}
-                  className={\`snap-center shrink-0 w-24 h-32 rounded-xl relative flex flex-col items-center justify-center p-2 border transition-all duration-300 \${isCurrent ? 'ring-2 ring-white/20 ring-offset-2 ring-offset-[#0f1115]' : ''}\`}
+                  className={`snap-center shrink-0 w-24 h-32 rounded-xl relative flex flex-col items-center justify-center p-2 border transition-all duration-300 ${isCurrent ? 'ring-2 ring-white/20 ring-offset-2 ring-offset-[#0f1115]' : ''}`}
                   style={{
                     background: isReached 
-                      ? \`linear-gradient(145deg, \${lvl.color}15, rgba(0,0,0,0.6))\` 
+                      ? `linear-gradient(145deg, ${lvl.color}15, rgba(0,0,0,0.6))` 
                       : 'rgba(255,255,255,0.02)',
-                    borderColor: isReached ? \`\${lvl.color}30\` : 'rgba(255,255,255,0.05)',
+                    borderColor: isReached ? `${lvl.color}30` : 'rgba(255,255,255,0.05)',
                     opacity: isReached ? 1 : 0.6
                   }}
                 >
@@ -191,8 +191,8 @@ export function TrophyShelf() {
                       <div 
                         className="w-10 h-10 rounded-full flex items-center justify-center mb-2 shadow-lg"
                         style={{
-                          background: \`linear-gradient(135deg, \${lvl.color}, \${lvl.color}60)\`,
-                          boxShadow: \`0 0 15px \${lvl.glow}\`
+                          background: `linear-gradient(135deg, ${lvl.color}, ${lvl.color}60)`,
+                          boxShadow: `0 0 15px ${lvl.glow}`
                         }}
                       >
                         <Trophy className="w-5 h-5 text-white" />

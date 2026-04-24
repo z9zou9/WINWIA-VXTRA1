@@ -53,7 +53,7 @@ export function GamingHUD() {
         <div
           className="relative bg-[#0a0a0a] border border-slate-800 p-6 overflow-hidden"
           style={{
-            boxShadow: \`0 0 40px \${glow}22, inset 0 0 20px rgba(0,0,0,0.8)\`,
+            boxShadow: `0 0 40px ${glow}22, inset 0 0 20px rgba(0,0,0,0.8)`,
           }}
         >
           {/* Scanline effect */}
@@ -72,12 +72,12 @@ export function GamingHUD() {
                 <span>USER.STATUS.ACTIVE</span>
               </div>
               <h2 className="text-xs tracking-widest text-slate-400">
-                CLASS: <span style={{ color, textShadow: \`0 0 10px \${glow}\` }} className="font-bold">{currentLevelInfo.name} Knight</span>
+                CLASS: <span style={{ color, textShadow: `0 0 10px ${glow}` }} className="font-bold">{currentLevelInfo.name} Knight</span>
               </h2>
             </div>
             <div className="text-right">
               <div className="text-[10px] tracking-[0.2em] text-slate-500 mb-1">RANK</div>
-              <div className="text-lg font-bold" style={{ color, textShadow: \`0 0 10px \${glow}\` }}>
+              <div className="text-lg font-bold" style={{ color, textShadow: `0 0 10px ${glow}` }}>
                 {currentLevelInfo.level} <span className="text-slate-600 text-sm">/ {currentLevelInfo.maxLevel}</span>
               </div>
             </div>
@@ -90,24 +90,24 @@ export function GamingHUD() {
               <motion.svg
                 viewBox="0 0 100 100"
                 className="absolute inset-0 w-full h-full drop-shadow-xl"
-                style={{ filter: \`drop-shadow(0 0 8px \${glow})\` }}
+                style={{ filter: `drop-shadow(0 0 8px ${glow})` }}
                 animate={{ rotate: 360 }}
                 transition={{ duration: 40, repeat: Infinity, ease: "linear" }}
               >
                 <polygon points={hexPoints} fill="#111" stroke={color} strokeWidth="2" strokeDasharray="5,5" />
               </motion.svg>
               <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full scale-[0.85]">
-                <polygon points={hexPoints} fill={\`url(#hexGradient)\`} stroke={color} strokeWidth="1.5" />
+                <polygon points={hexPoints} fill={`url(#hexGradient)`} stroke={color} strokeWidth="1.5" />
                 <defs>
                   <linearGradient id="hexGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor={\`\${color}44\`} />
+                    <stop offset="0%" stopColor={`${color}44`} />
                     <stop offset="100%" stopColor="#000000" />
                   </linearGradient>
                 </defs>
               </svg>
               <div className="relative z-10 flex flex-col items-center">
                 <Shield size={16} style={{ color }} className="mb-1" />
-                <span className="text-2xl font-bold leading-none" style={{ color, textShadow: \`0 0 8px \${glow}\` }}>
+                <span className="text-2xl font-bold leading-none" style={{ color, textShadow: `0 0 8px ${glow}` }}>
                   {currentLevelInfo.level}
                 </span>
               </div>
@@ -149,16 +149,16 @@ export function GamingHUD() {
               <motion.div
                 className="absolute top-0 left-0 bottom-0 h-full flex items-center justify-end pr-1"
                 style={{ 
-                  background: \`linear-gradient(90deg, transparent, \${color})\`,
-                  boxShadow: \`0 0 10px \${glow}\`,
-                  width: \`\${currentLevelInfo.progressPercent}%\`
+                  background: `linear-gradient(90deg, transparent, ${color})`,
+                  boxShadow: `0 0 10px ${glow}`,
+                  width: `${currentLevelInfo.progressPercent}%`
                 }}
                 initial={{ width: "0%" }}
-                animate={{ width: \`\${currentLevelInfo.progressPercent}%\` }}
+                animate={{ width: `${currentLevelInfo.progressPercent}%` }}
                 transition={{ duration: 1.5, ease: "easeOut" }}
               >
                 {/* Blade tip / Notch highlight */}
-                <div className="w-1 h-full bg-white opacity-80" style={{ boxShadow: \`0 0 8px #fff\` }}></div>
+                <div className="w-1 h-full bg-white opacity-80" style={{ boxShadow: `0 0 8px #fff` }}></div>
               </motion.div>
             </div>
           </div>
