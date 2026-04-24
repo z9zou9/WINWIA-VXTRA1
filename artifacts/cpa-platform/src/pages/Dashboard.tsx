@@ -7,14 +7,11 @@ import { Link } from "wouter";
 import { motion, useAnimationControls } from "framer-motion";
 import { formatPoints, formatPointsRaw, toPoints } from "@/lib/points";
 import { useTheme } from "@/lib/theme";
-import { useUserLevel } from "@/hooks/useUserLevel";
-import { LevelBadge } from "@/components/LevelBadge";
 
 export default function Dashboard() {
   const { data: balance, isLoading: balanceLoading, refetch: refetchBalance, isFetching: balanceFetching } = useGetMyBalance({ query: { refetchInterval: 15_000 } });
   const { data: activity, isLoading: activityLoading } = useGetMyActivity({ limit: 5 });
   const { data: offers, isLoading: offersLoading } = useListOffers({ limit: 3 });
-  const { data: levelData, loading: levelLoading, levelUp } = useUserLevel();
   const { theme } = useTheme();
   const isGlass = theme === "glass";
   const spinControls = useAnimationControls();
@@ -122,9 +119,6 @@ export default function Dashboard() {
             </motion.div>
           </div>
         </motion.div>
-
-        {/* Level progress widget */}
-        <LevelBadge data={levelData} loading={levelLoading} levelUp={levelUp} />
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           {/* Featured Offers */}

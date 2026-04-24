@@ -5,6 +5,7 @@ import { useAuth } from "@workspace/replit-auth-web";
 import { useGetMyBalance, useListMyNotifications } from "@workspace/api-client-react";
 import { useTheme } from "@/lib/theme";
 import { MobileMenu } from "./MobileMenu";
+import { LevelChip } from "@/components/LevelChip";
 
 const THEME_META: Record<string, { icon: typeof Sun; label: string; next: string }> = {
   dark:  { icon: Sun,  label: "Switch to Glass", next: "glass" },
@@ -63,6 +64,8 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-2">
+          <LevelChip />
+
           <div
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border"
             style={{
