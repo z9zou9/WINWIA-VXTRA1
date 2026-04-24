@@ -10,8 +10,9 @@ type Props = {
   variant?: "card" | "compact";
 };
 
-function fmtUsd(n: number) {
-  return `$${n.toFixed(n < 10 ? 2 : 0)}`;
+// Display layer: $1 = 1000 pts. Backend stores xpRequired in USD; we render in points.
+function fmtPts(usd: number) {
+  return `${Math.round(usd * 1000).toLocaleString("en-US")} pts`;
 }
 
 /**
@@ -127,7 +128,7 @@ export function LevelBadge({ data, loading, levelUp, variant = "card" }: Props) 
           <p className="text-xs text-white/60 mt-0.5">
             {isMax
               ? `You've reached the highest rank — all offerwalls unlocked!`
-              : `${fmtUsd(data.xpIntoLevel)} / ${fmtUsd(data.xpForNextLevel)} earned this level`}
+              : `${fmtPts(data.xpIntoLevel)} / ${fmtPts(data.xpForNextLevel)} earned this level`}
           </p>
         </div>
       </div>
@@ -159,13 +160,13 @@ export function LevelBadge({ data, loading, levelUp, variant = "card" }: Props) 
       {!isMax && data.nextLevelXp !== null && (
         <div className="mt-3 flex items-center justify-between text-[11px]">
           <span className="text-white/50">
-            <span className="font-mono font-bold text-white/80">{fmtUsd(data.currentXp)}</span> earned
+            <span className="font-mono font-bold text-white/80">{fmtPts(data.currentXp)}</span> earned
           </span>
           <span className="flex items-center gap-1 text-white/60">
             Next: <span className="font-bold text-white">Lv {data.level + 1}</span>
             <ChevronRight size={11} />
             <span className="font-mono font-bold" style={{ color: currentColor }}>
-              {fmtUsd(data.nextLevelXp)}
+              {fmtPts(data.nextLevelXp)}
             </span>
           </span>
         </div>
@@ -189,7 +190,7 @@ export function LevelBadge({ data, loading, levelUp, variant = "card" }: Props) 
                 border: isCurrent ? `1.5px solid #fff` : `1px solid ${reached ? `${L.color}77` : "rgba(255,255,255,0.06)"}`,
                 boxShadow: isCurrent ? `0 0 12px ${L.color}` : reached ? `0 0 4px ${L.color}55` : "none",
               }}
-              title={`${L.name} — ${fmtUsd(L.xpRequired)}`}
+              title={`${L.name} — ${fmtPts(L.xpRequired)}`}
             >
               {isUnlockGate ? <Lock size={9} /> : L.level}
             </motion.div>

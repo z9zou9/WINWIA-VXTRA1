@@ -588,11 +588,17 @@ router.get("/offerwall/urls", async (req: Request, res: Response) => {
   const userId = encodeURIComponent(req.user.id);
   const urls: Record<string, string | null> = { adtowall: null, offery: null, pixylabs: null, adswedmedia: null, ovnix: null, zadfly: null, taskwall: null, upwall: null, playtime: null, clickwall: null };
 
+  // AdToWall URL is gated behind a minimum user level — never return it
+  // for under-leveled users, even via this batch endpoint, otherwise the
+  // direct wall URL leaks regardless of the dedicated /adtowall-url guard.
   const adtowallWallId = cfg("ADTOWALL_WALL_ID");
   if (adtowallWallId) {
-    urls.adtowall = adtowallWallId.startsWith("http://") || adtowallWallId.startsWith("https://")
-      ? adtowallWallId.replace(/\/[^/]*$/, `/${userId}`)
-      : `https://adtowall.com/${adtowallWallId}/${userId}`;
+    const userLevel = computeLevel(req.user.totalEarned).level;
+    if (userLevel >= MIN_LEVEL_FOR_ADTOWALL) {
+      urls.adtowall = adtowallWallId.startsWith("http://") || adtowallWallId.startsWith("https://")
+        ? adtowallWallId.replace(/\/[^/]*$/, `/${userId}`)
+        : `https://adtowall.com/${adtowallWallId}/${userId}`;
+    }
   }
 
   const offeryApiKey = cfg("OFFERY_API_KEY");
