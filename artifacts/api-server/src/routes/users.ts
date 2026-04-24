@@ -2,8 +2,33 @@ import bcrypt from "bcryptjs";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, usersTable, userProfilesTable, offerClicksTable, conversionsTable, withdrawalsTable } from "@workspace/db";
 import { eq, desc, sql, count } from "drizzle-orm";
+import { computeLevel, MAX_LEVEL, MIN_LEVEL_FOR_ADTOWALL, LEVELS } from "../lib/userLevel.js";
 
 const router: IRouter = Router();
+
+// Returns the caller's level info derived from totalEarned. Polled by the
+// dashboard widget; cheap (single profile row read).
+router.get("/users/me/level", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const [profile] = await db
+    .select({ totalEarned: userProfilesTable.totalEarned })
+    .from(userProfilesTable)
+    .where(eq(userProfilesTable.userId, req.user.id));
+  const info = computeLevel(profile?.totalEarned);
+  res.json({
+    ...info,
+    maxLevel: MAX_LEVEL,
+    // Surface the gating thresholds so the UI can show "unlocks at level X"
+    // without hardcoding partner ids client-side.
+    locks: { adtowall: { requiredLevel: MIN_LEVEL_FOR_ADTOWALL } },
+    levels: LEVELS.map(L => ({
+      level: L.level, name: L.name, xpRequired: L.xpRequired, color: L.color,
+    })),
+  });
+});
 
 router.get("/users/me", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) {

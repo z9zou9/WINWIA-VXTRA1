@@ -11,9 +11,12 @@ import { useAuth } from "@workspace/replit-auth-web";
 import { motion, AnimatePresence } from "framer-motion";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useOfferwallOpen } from "@/contexts/OfferwallContext";
+import { useUserLevel } from "@/hooks/useUserLevel";
+import { Lock } from "lucide-react";
 
 type NetworkAdminSettings = { isVisible: boolean; sortOrder: number };
-type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; upwall: boolean; playtime: boolean; clickwall: boolean; _settings?: Record<string, NetworkAdminSettings> };
+type NetworkLock = { requiredLevel: number };
+type OfferwallStatus = { adtowall: boolean; offery: boolean; pixylabs: boolean; adswedmedia: boolean; ovnix: boolean; zadfly: boolean; taskwall: boolean; upwall: boolean; playtime: boolean; clickwall: boolean; _settings?: Record<string, NetworkAdminSettings>; _locks?: Record<string, NetworkLock> };
 
 function useOfferwallStatus() {
   const [status, setStatus] = useState<OfferwallStatus | null>(null);
@@ -438,7 +441,11 @@ function PixylabsFeedModal({
 
 type Ripple = { id: number; x: number; y: number };
 
-function PartnerTile({ partner, userId, delay, configured, preloadedUrl }: { partner: OfferwallPartner; userId?: string; delay?: number; configured?: boolean; preloadedUrl?: string }) {
+function PartnerTile({ partner, userId, delay, configured, preloadedUrl, lockedLevel, currentLevel }: { partner: OfferwallPartner; userId?: string; delay?: number; configured?: boolean; preloadedUrl?: string; lockedLevel?: number; currentLevel?: number }) {
+  // Server-enforced level gate. When `lockedLevel` is set and the user hasn't
+  // reached it, render a frosted overlay and intercept clicks with a friendly
+  // message instead of opening the wall.
+  const isLocked = !!lockedLevel && (currentLevel ?? 0) < lockedLevel;
   const [open, setOpen] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -512,6 +519,12 @@ function PartnerTile({ partner, userId, delay, configured, preloadedUrl }: { par
     const id = ++rippleId.current;
     setRipples(prev => [...prev, { id, x, y }]);
     setTimeout(() => setRipples(prev => prev.filter(r => r.id !== id)), 700);
+
+    if (isLocked) {
+      setFetchError(`Reach Level ${lockedLevel} to unlock ${partner.name}. You're currently Level ${currentLevel ?? 1}.`);
+      setTimeout(() => setFetchError(null), 4500);
+      return;
+    }
 
     if (!isReady) return;
 
@@ -735,6 +748,41 @@ function PartnerTile({ partner, userId, delay, configured, preloadedUrl }: { par
             <p className="text-[10px] text-red-400 mt-1">{fetchError}</p>
           )}
         </div>
+
+        {/* Level lock overlay — frosted glass with animated lock icon */}
+        {isLocked && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-3xl pointer-events-none"
+            style={{
+              background: "rgba(0,0,0,0.55)",
+              backdropFilter: "blur(6px) saturate(0.7)",
+              WebkitBackdropFilter: "blur(6px) saturate(0.7)",
+            }}
+          >
+            <motion.div
+              animate={{ y: [0, -4, 0], rotate: [0, -3, 3, 0] }}
+              transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+              className="w-12 h-12 rounded-2xl flex items-center justify-center"
+              style={{
+                background: "linear-gradient(135deg, #fbbf24, #f59e0b)",
+                boxShadow: "0 0 24px rgba(251,191,36,0.55), inset 0 1px 0 rgba(255,255,255,0.4)",
+              }}
+            >
+              <Lock size={20} className="text-black" strokeWidth={2.5} />
+            </motion.div>
+            <div className="text-center px-2">
+              <p className="text-[10px] uppercase tracking-widest text-amber-400 font-black">Locked</p>
+              <p className="text-xs text-white font-bold mt-0.5 leading-tight">
+                Reach Level {lockedLevel}
+              </p>
+              <p className="text-[10px] text-white/60 mt-1">
+                You're Lv {currentLevel ?? 1}
+              </p>
+            </div>
+          </motion.div>
+        )}
       </motion.button>
 
       {/* Always mount once URL is known — iframe pre-loads in background.
@@ -1079,6 +1127,7 @@ export default function Offers() {
   const { user } = useAuth();
   const allBuiltInPartners = buildPartners();
   const offerwallStatus = useOfferwallStatus();
+  const { data: userLevel } = useUserLevel();
   // Batch-prefetch all offerwall URLs at mount — tiles receive pre-resolved URLs
   // so there's zero fetch delay when the user taps any tile.
   const preloadedUrls = useOfferwallUrls();
@@ -1134,6 +1183,7 @@ export default function Offers() {
           {/* Partner tiles — responsive grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
             {builtInPartners.map((p, i) => {
+              const lockedLevel = offerwallStatus?._locks?.[p.id]?.requiredLevel;
               return (
                 <PartnerTile
                   key={p.id}
@@ -1142,6 +1192,8 @@ export default function Offers() {
                   delay={i * 0.08}
                   configured={offerwallStatus ? offerwallStatus[p.statusKey] : undefined}
                   preloadedUrl={preloadedUrls[p.id]}
+                  lockedLevel={lockedLevel}
+                  currentLevel={userLevel?.level}
                 />
               );
             })}

@@ -8,6 +8,16 @@ import { logger } from "../lib/logger";
 import { cfg } from "../lib/config.js";
 import { applyOfferwallRate } from "../lib/offerwallRates.js";
 import { readOfferwallPartnerSettings } from "../lib/offerwallPartnerSettings.js";
+import { computeLevel, MIN_LEVEL_FOR_ADTOWALL } from "../lib/userLevel.js";
+
+// Returns the caller's current level if authenticated, or null.
+async function getCallerLevel(userId: string): Promise<number> {
+  const [profile] = await db
+    .select({ totalEarned: userProfilesTable.totalEarned })
+    .from(userProfilesTable)
+    .where(eq(userProfilesTable.userId, userId));
+  return computeLevel(profile?.totalEarned).level;
+}
 
 async function trackOfferwallOpen(userId: string, network: string): Promise<void> {
   try {
@@ -145,6 +155,9 @@ router.get("/offerwall/status", async (_req: Request, res: Response) => {
     playtime: !!cfg("PLAYTIME_APP_ID"),
     clickwall: !!cfg("CLICKWALL_APP_ID"),
     _settings: settings,
+    // Premium walls are gated by user level. Frontend shows a lock overlay
+    // when current level < requiredLevel.
+    _locks: { adtowall: { requiredLevel: MIN_LEVEL_FOR_ADTOWALL } },
   });
 });
 
@@ -468,6 +481,18 @@ router.get("/offerwall/adtowall-url", async (req: Request, res: Response) => {
     return;
   }
 
+  // Level gate — AdToWall only opens for users who reached the required level.
+  const userLevel = await getCallerLevel(req.user.id);
+  if (userLevel < MIN_LEVEL_FOR_ADTOWALL) {
+    res.status(403).json({
+      error: `AdTowall unlocks at Level ${MIN_LEVEL_FOR_ADTOWALL}`,
+      code: "level_locked",
+      requiredLevel: MIN_LEVEL_FOR_ADTOWALL,
+      currentLevel: userLevel,
+    });
+    return;
+  }
+
   const directUrl = wallId.startsWith("http://") || wallId.startsWith("https://")
     ? wallId.replace(/\/[^/]*$/, `/${encodeURIComponent(String(req.user.id))}`)
     : `https://adtowall.com/${wallId}/${encodeURIComponent(String(req.user.id))}`;
@@ -485,6 +510,20 @@ router.get("/offerwall/adtowall-proxy", async (req: Request, res: Response) => {
   const wallId = cfg("ADTOWALL_WALL_ID");
   if (!wallId) {
     res.status(503).send("<!DOCTYPE html><html><body><h2>AdToWall not configured.</h2></body></html>");
+    return;
+  }
+
+  const userLevel = await getCallerLevel(req.user.id);
+  if (userLevel < MIN_LEVEL_FOR_ADTOWALL) {
+    res.status(403).setHeader("Content-Type", "text/html; charset=utf-8").send(
+      `<!DOCTYPE html><html><body style="background:#0a0a0a;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:20px;">
+        <div>
+          <div style="font-size:64px;margin-bottom:12px;">🔒</div>
+          <h2 style="margin:0 0 8px;">AdTowall is locked</h2>
+          <p style="opacity:0.7;margin:0;">Reach Level ${MIN_LEVEL_FOR_ADTOWALL} to unlock this offerwall.<br/>You're currently Level ${userLevel}.</p>
+        </div>
+      </body></html>`
+    );
     return;
   }
 
