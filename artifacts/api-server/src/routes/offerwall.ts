@@ -6,7 +6,7 @@ import { db, offerwallSessionsTable, conversionsTable, userProfilesTable, usersT
 import { eq, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { cfg } from "../lib/config.js";
-import { applyOfferwallRate } from "../lib/offerwallRates.js";
+import { applyOfferwallRate, convertNetworkPayoutToUsd } from "../lib/offerwallRates.js";
 import { readOfferwallPartnerSettings } from "../lib/offerwallPartnerSettings.js";
 import { computeLevel, MIN_LEVEL_FOR_ADTOWALL } from "../lib/userLevel.js";
 
@@ -1060,11 +1060,15 @@ router.get("/postback/ovnix", async (req: Request, res: Response) => {
     return;
   }
 
-  const payoutUsd = Math.abs(Number(payoutRaw));
-  if (!isFinite(payoutUsd)) {
+  const rawPayout = Math.abs(Number(payoutRaw));
+  if (!isFinite(rawPayout)) {
     res.status(400).type("text/plain").send("BAD_PAYOUT");
     return;
   }
+  // Ovnix sends `payout` in publisher coins (1 USD = 700 coins as of
+  // 2026-04-25), NOT in USD. Convert to USD before applying the revenue
+  // share rate. Treating the raw value as USD over-credits users by 700×.
+  const payoutUsd = convertNetworkPayoutToUsd("ovnix", rawPayout);
   const netUsd = applyOfferwallRate("ovnix", payoutUsd);
 
   const clickId = `ovnix:${txid}`;

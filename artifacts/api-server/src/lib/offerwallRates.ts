@@ -58,6 +58,37 @@ export function getOfferwallRatePct(network: string): number {
 }
 
 /**
+ * Some networks send their postback `payout` field in their own internal
+ * publisher coin/point unit rather than USD. To convert to USD we divide
+ * the raw value by the network's coin-per-USD rate.
+ *
+ * Confirmed values:
+ *   - ovnix: 1 USD = 700 coins (publisher dashboard, 2026-04-25)
+ *
+ * Networks not listed here are assumed to send `payout` already in USD
+ * (divisor = 1). Adding a new entry here is the only change required to
+ * fix a similar unit-mismatch bug on a different network.
+ */
+const NETWORK_PAYOUT_COINS_PER_USD: Record<string, number> = {
+  ovnix: 700,
+};
+
+/**
+ * Convert a raw postback `payout` value to USD using the network's coin
+ * rate. For most networks this is a no-op (returns input unchanged). For
+ * networks listed in NETWORK_PAYOUT_COINS_PER_USD it divides by the rate.
+ *
+ * This must be called BEFORE applyOfferwallRate — first convert the raw
+ * value to USD, then apply the publisher revenue share percentage.
+ */
+export function convertNetworkPayoutToUsd(network: string, rawPayout: number): number {
+  if (!isFinite(rawPayout)) return 0;
+  const divisor = NETWORK_PAYOUT_COINS_PER_USD[network];
+  if (!divisor || divisor <= 1) return rawPayout;
+  return rawPayout / divisor;
+}
+
+/**
  * Multiply a gross USD payout by the configured network rate. Returns the
  * net USD value to credit to the user, rounded to 4 decimal places to keep
  * sub-cent precision over chained operations while avoiding float drift.
