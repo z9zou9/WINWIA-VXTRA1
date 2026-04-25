@@ -2,7 +2,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { useState, useEffect, useCallback } from "react";
 import {
   Ticket, Plus, Trash2, Copy, CheckCircle2, AlertCircle,
-  RotateCcw, Filter, Download,
+  RotateCcw, Filter, Download, ChevronDown, ChevronRight, Globe, Calendar,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -19,6 +19,39 @@ type Coupon = {
   createdAt: string;
   userRedemptionCount: number;
 };
+
+type IpGroupCoupon = {
+  id: number;
+  code: string;
+  amountUsd: string;
+  redeemedAt: string | null;
+  redeemedBy: string | null;
+  redeemedByEmail: string | null;
+};
+
+type IpGroup = {
+  ip: string;
+  count: number;
+  totalUsd: string;
+  firstRedeemedAt: string | null;
+  lastRedeemedAt: string | null;
+  coupons: IpGroupCoupon[];
+};
+
+type RedemptionsByIp = {
+  items: IpGroup[];
+  date: string;
+  totalRedemptions: number;
+  uniqueIps: number;
+};
+
+function todayLocalIso(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
 function ipColor(count: number): string {
   if (count >= 3) return "text-red-400";
@@ -47,6 +80,41 @@ export default function AdminCoupons() {
   const [filter, setFilter] = useState<"all" | "unused" | "redeemed">("all");
   const [listLoading, setListLoading] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+
+  // Today's redemptions grouped by IP
+  const [byIpDate, setByIpDate] = useState<string>(todayLocalIso());
+  const [byIp, setByIp] = useState<RedemptionsByIp | null>(null);
+  const [byIpLoading, setByIpLoading] = useState(false);
+  const [expandedIp, setExpandedIp] = useState<string | null>(null);
+
+  const fetchByIp = useCallback(async () => {
+    setByIpLoading(true);
+    try {
+      // Send the selected day's boundaries in the admin's LOCAL timezone so the
+      // server returns the same calendar day the admin sees.
+      const [y, m, d] = byIpDate.split("-").map(Number);
+      const start = new Date(y, m - 1, d, 0, 0, 0, 0);
+      const end = new Date(y, m - 1, d + 1, 0, 0, 0, 0);
+      const params = new URLSearchParams({
+        from: start.toISOString(),
+        to: end.toISOString(),
+        date: byIpDate,
+      });
+      const res = await fetch(
+        `${BASE}api/admin/coupons/redemptions-by-ip?${params.toString()}`,
+        { credentials: "include" },
+      );
+      if (!res.ok) throw new Error("Failed");
+      const data = (await res.json()) as RedemptionsByIp;
+      setByIp(data);
+    } catch {
+      // keep stale data
+    } finally {
+      setByIpLoading(false);
+    }
+  }, [byIpDate]);
+
+  useEffect(() => { fetchByIp(); }, [fetchByIp]);
 
   const fetchCoupons = useCallback(async () => {
     setListLoading(true);
@@ -238,6 +306,135 @@ export default function AdminCoupons() {
                 )}
               </div>
             </div>
+          )}
+        </div>
+
+        {/* Today's Redemptions by IP */}
+        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-white/10">
+            <div className="flex items-center gap-2">
+              <Globe className="w-4 h-4 text-violet-400" />
+              <span className="text-sm font-medium text-white">Redemptions by IP</span>
+              {byIp && (
+                <span className="text-xs text-gray-500">
+                  · {byIp.totalRedemptions} redemption{byIp.totalRedemptions !== 1 ? "s" : ""} from {byIp.uniqueIps} IP{byIp.uniqueIps !== 1 ? "s" : ""}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/5 border border-white/10">
+                <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                <input
+                  type="date"
+                  value={byIpDate}
+                  max={todayLocalIso()}
+                  onChange={(e) => setByIpDate(e.target.value || todayLocalIso())}
+                  className="bg-transparent text-xs text-white outline-none [color-scheme:dark]"
+                />
+              </div>
+              <button
+                onClick={() => setByIpDate(todayLocalIso())}
+                className="px-3 py-1 rounded-lg bg-white/5 text-gray-400 hover:text-white text-xs font-medium transition-colors"
+                title="Jump to today"
+              >
+                Today
+              </button>
+              <button
+                onClick={fetchByIp}
+                className="p-1.5 rounded-lg bg-white/5 text-gray-400 hover:text-white transition-colors"
+                title="Refresh"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {byIpLoading && !byIp ? (
+            <div className="p-8 text-center text-gray-500 text-sm">Loading…</div>
+          ) : !byIp || byIp.items.length === 0 ? (
+            <div className="p-8 text-center text-gray-500 text-sm">
+              No coupon redemptions on {byIp?.date ?? byIpDate}
+            </div>
+          ) : (
+            <ul className="divide-y divide-white/5">
+              {byIp.items.map((g) => {
+                const isOpen = expandedIp === g.ip;
+                return (
+                  <li key={g.ip}>
+                    <button
+                      onClick={() => setExpandedIp(isOpen ? null : g.ip)}
+                      className="w-full flex items-center gap-3 px-6 py-3 hover:bg-white/5 transition-colors text-left"
+                    >
+                      {isOpen
+                        ? <ChevronDown className="w-4 h-4 text-gray-500 shrink-0" />
+                        : <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+                      }
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs ${ipBadge(g.count)}`}
+                      >
+                        {g.ip}
+                      </span>
+                      <span className={`text-xs font-medium ${ipColor(g.count)}`}>
+                        {g.count}× redeemed
+                      </span>
+                      <span className="ml-auto flex items-center gap-3 text-xs text-gray-400">
+                        <span className="text-emerald-400 font-medium">${g.totalUsd}</span>
+                        {g.lastRedeemedAt && (
+                          <span className="hidden sm:inline text-gray-600">
+                            last: {new Date(g.lastRedeemedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div className="px-6 pb-4 pt-1 bg-black/20">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="text-left text-gray-500">
+                              <th className="py-1.5 font-normal">Code</th>
+                              <th className="py-1.5 font-normal">Amount</th>
+                              <th className="py-1.5 font-normal">User</th>
+                              <th className="py-1.5 font-normal text-right">Time</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/5">
+                            {g.coupons.map((c) => (
+                              <tr key={c.id}>
+                                <td className="py-1.5">
+                                  <button
+                                    onClick={() => copyCode(c.code)}
+                                    className="flex items-center gap-1.5 font-mono text-white hover:text-violet-400 transition-colors"
+                                  >
+                                    {c.code}
+                                    {copiedCode === c.code
+                                      ? <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                      : <Copy className="w-3 h-3 text-gray-600" />
+                                    }
+                                  </button>
+                                </td>
+                                <td className="py-1.5 text-emerald-400 font-medium">
+                                  ${parseFloat(c.amountUsd).toFixed(2)}
+                                </td>
+                                <td className="py-1.5 text-gray-300">
+                                  {c.redeemedByEmail
+                                    ?? (c.redeemedBy ? c.redeemedBy.slice(0, 10) + "…" : "—")}
+                                </td>
+                                <td className="py-1.5 text-right text-gray-500">
+                                  {c.redeemedAt
+                                    ? new Date(c.redeemedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+                                    : "—"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
 

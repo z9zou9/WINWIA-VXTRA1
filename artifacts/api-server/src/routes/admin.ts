@@ -1833,6 +1833,126 @@ router.post("/admin/coupons/generate", async (req: Request, res: Response) => {
   res.json({ success: true, count: inserted.length, coupons: inserted.map(c => ({ code: c.code, amountUsd: c.amountUsd })) });
 });
 
+router.get("/admin/coupons/redemptions-by-ip", async (req: Request, res: Response) => {
+  if (!(await requireAdmin(req, res))) return;
+
+  // Day boundaries: prefer explicit ISO `from`/`to` from the client (so the day
+  // matches the admin's local timezone), then `date=YYYY-MM-DD` (treated as UTC
+  // for legacy callers), then default to UTC today.
+  const fromParam = String(req.query.from ?? "").trim();
+  const toParam = String(req.query.to ?? "").trim();
+  const dateParam = String(req.query.date ?? "").trim();
+  let dayStart: Date;
+  let dayEnd: Date;
+  const parsedFrom = fromParam ? new Date(fromParam) : null;
+  const parsedTo = toParam ? new Date(toParam) : null;
+  if (
+    parsedFrom && !Number.isNaN(parsedFrom.getTime()) &&
+    parsedTo && !Number.isNaN(parsedTo.getTime()) &&
+    parsedTo.getTime() > parsedFrom.getTime() &&
+    parsedTo.getTime() - parsedFrom.getTime() <= 32 * 24 * 60 * 60 * 1000
+  ) {
+    dayStart = parsedFrom;
+    dayEnd = parsedTo;
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+    dayStart = new Date(`${dateParam}T00:00:00.000Z`);
+    dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+  } else {
+    const now = new Date();
+    dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+  }
+
+  const rows = await db
+    .select({
+      id: couponsTable.id,
+      code: couponsTable.code,
+      amountUsd: couponsTable.amountUsd,
+      redeemedBy: couponsTable.redeemedBy,
+      redeemedByEmail: usersTable.email,
+      redeemedAt: couponsTable.redeemedAt,
+      redeemedIp: couponsTable.redeemedIp,
+    })
+    .from(couponsTable)
+    .leftJoin(usersTable, eq(usersTable.id, couponsTable.redeemedBy))
+    .where(
+      and(
+        eq(couponsTable.isRedeemed, true),
+        gte(couponsTable.redeemedAt, dayStart),
+        sql`${couponsTable.redeemedAt} < ${dayEnd}`,
+      ),
+    )
+    .orderBy(desc(couponsTable.redeemedAt));
+
+  type CouponRow = typeof rows[number];
+  type Group = {
+    ip: string;
+    count: number;
+    totalUsd: number;
+    firstRedeemedAt: string | null;
+    lastRedeemedAt: string | null;
+    coupons: Array<{
+      id: number;
+      code: string;
+      amountUsd: string;
+      redeemedAt: string | null;
+      redeemedBy: string | null;
+      redeemedByEmail: string | null;
+    }>;
+  };
+
+  const groups = new Map<string, Group>();
+  for (const r of rows as CouponRow[]) {
+    const ip = r.redeemedIp ?? "unknown";
+    let g = groups.get(ip);
+    if (!g) {
+      g = {
+        ip,
+        count: 0,
+        totalUsd: 0,
+        firstRedeemedAt: null,
+        lastRedeemedAt: null,
+        coupons: [],
+      };
+      groups.set(ip, g);
+    }
+    g.count += 1;
+    g.totalUsd += Number(r.amountUsd ?? 0);
+    const at = r.redeemedAt ? new Date(r.redeemedAt).toISOString() : null;
+    if (at) {
+      if (!g.firstRedeemedAt || at < g.firstRedeemedAt) g.firstRedeemedAt = at;
+      if (!g.lastRedeemedAt || at > g.lastRedeemedAt) g.lastRedeemedAt = at;
+    }
+    g.coupons.push({
+      id: r.id,
+      code: r.code,
+      amountUsd: r.amountUsd,
+      redeemedAt: at,
+      redeemedBy: r.redeemedBy,
+      redeemedByEmail: r.redeemedByEmail,
+    });
+  }
+
+  const items = Array.from(groups.values())
+    .sort((a, b) => b.count - a.count || b.totalUsd - a.totalUsd)
+    .map((g) => ({ ...g, totalUsd: g.totalUsd.toFixed(2) }));
+
+  // Prefer the client's calendar date for display so non-UTC admins see the
+  // same day they selected, even though the data window is in UTC.
+  const responseDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
+    ? dateParam
+    : dayStart.toISOString().slice(0, 10);
+
+  res.json({
+    items,
+    date: responseDate,
+    dayStart: dayStart.toISOString(),
+    dayEnd: dayEnd.toISOString(),
+    totalRedemptions: rows.length,
+    uniqueIps: items.length,
+  });
+});
+
 router.get("/admin/coupons", async (req: Request, res: Response) => {
   if (!(await requireAdmin(req, res))) return;
 
