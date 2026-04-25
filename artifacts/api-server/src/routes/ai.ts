@@ -486,6 +486,91 @@ async function getTopOfferIntelligence(limit = 10): Promise<Array<{
   }
 }
 
+// ─── Live per-network offer fetcher (admin-managed offerwall data) ──────────
+// Returns the top live offers for a specific network from offer_intelligence,
+// only counting offers that have seen completions within the last 7 days
+// (so the AI never recommends stale/dead offers).
+async function getLiveOffersForNetwork(network: string, limit = 10): Promise<Array<{
+  offerName: string; completions: number; uniqueUsers: number; avgPayout: number; lastSeenAt: Date;
+}>> {
+  try {
+    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const rows = await db.select({
+      offerName: offerIntelligenceTable.offerName,
+      totalCompletions: offerIntelligenceTable.totalCompletions,
+      totalUniqueUsers: offerIntelligenceTable.totalUniqueUsers,
+      avgPayout: offerIntelligenceTable.avgPayout,
+      lastSeenAt: offerIntelligenceTable.lastSeenAt,
+    })
+      .from(offerIntelligenceTable)
+      .where(and(
+        sql`lower(${offerIntelligenceTable.network}) = ${network.toLowerCase()}`,
+        gte(offerIntelligenceTable.lastSeenAt, cutoff),
+      ))
+      .orderBy(desc(offerIntelligenceTable.totalCompletions))
+      .limit(limit);
+
+    return rows.map(r => ({
+      offerName: r.offerName,
+      completions: r.totalCompletions,
+      uniqueUsers: r.totalUniqueUsers,
+      avgPayout: parseFloat(r.avgPayout),
+      lastSeenAt: r.lastSeenAt,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+// Distinct active networks (last 7 days). Cached 5 minutes.
+let activeNetworksCache: { at: number; networks: string[] } = { at: 0, networks: [] };
+async function getActiveNetworks(): Promise<string[]> {
+  const now = Date.now();
+  if (now - activeNetworksCache.at < 5 * 60 * 1000 && activeNetworksCache.networks.length > 0) {
+    return activeNetworksCache.networks;
+  }
+  try {
+    const cutoff = new Date(now - 7 * 24 * 60 * 60 * 1000);
+    const rows = await db.selectDistinct({ network: offerIntelligenceTable.network })
+      .from(offerIntelligenceTable)
+      .where(gte(offerIntelligenceTable.lastSeenAt, cutoff));
+    const networks = rows.map(r => r.network.toLowerCase()).filter(Boolean);
+    activeNetworksCache = { at: now, networks };
+    return networks;
+  } catch {
+    return activeNetworksCache.networks;
+  }
+}
+
+// Detect which active network(s) the user mentioned in their message.
+// Case-insensitive whole-word match. Returns first match (most-mentioned wins on ties).
+function detectNetworkInMessage(msg: string, networks: string[]): string | null {
+  if (!msg || networks.length === 0) return null;
+  const lower = msg.toLowerCase();
+  for (const net of networks) {
+    const re = new RegExp(`\\b${net.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+    if (re.test(lower)) return net;
+  }
+  return null;
+}
+
+// Build a prompt block with the live offers for a specific network.
+function buildLiveNetworkBlock(network: string, offers: Awaited<ReturnType<typeof getLiveOffersForNetwork>>): string {
+  if (offers.length === 0) {
+    return `\n## 🎯 Live Status — ${network.toUpperCase()}\nThe user asked about **${network}** but no offers from this network have completed in the last 7 days. Tell them this network is currently quiet/dormant and suggest one of the active networks instead.\n`;
+  }
+  const lines = [`\n## 🎯 Live Offers on ${network.toUpperCase()} — RIGHT NOW (use these to answer)`];
+  lines.push(`These are the offers users are ACTUALLY completing on ${network} this week. Recommend from this list when the user asks about ${network}:`);
+  for (let i = 0; i < offers.length; i++) {
+    const o = offers[i];
+    const hoursAgo = Math.round((Date.now() - new Date(o.lastSeenAt).getTime()) / 3_600_000);
+    const recency = hoursAgo < 1 ? "just now" : hoursAgo < 24 ? `${hoursAgo}h ago` : `${Math.round(hoursAgo / 24)}d ago`;
+    lines.push(`${i + 1}. "${o.offerName}" — ${o.completions} completions by ${o.uniqueUsers} users | Avg payout: $${o.avgPayout.toFixed(4)} | Last credit: ${recency}`);
+  }
+  lines.push(`\n→ When recommending offers on ${network}, name 2–3 specific offers from this list. Don't invent names that aren't here.`);
+  return lines.join("\n");
+}
+
 // ─── Build collective intelligence block for AI prompt ────────────────────────
 function buildOfferIntelligenceBlock(offers: Awaited<ReturnType<typeof getTopOfferIntelligence>>): string {
   if (offers.length === 0) return "";
@@ -618,6 +703,8 @@ function buildSystemPrompt(
   learnedExamples: Array<{ question: string; answer: string; country: string }> = [],
   insightsBlock: string = "",
   offerIntelBlock: string = "",
+  liveNetworkBlock: string = "",
+  activeNetworksRoster: string[] = [],
 ): string {
   // Inject top-rated real examples if available — this is how the AI learns from users
   let learnedBlock = "";
