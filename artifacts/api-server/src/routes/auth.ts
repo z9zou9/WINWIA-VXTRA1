@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { GetCurrentAuthUserResponse } from "@workspace/api-zod";
-import { db, usersTable, userProfilesTable } from "@workspace/db";
+import { db, usersTable, userProfilesTable, fraudEventsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import {
   clearSession,
@@ -12,6 +12,8 @@ import {
   SESSION_TTL,
   type SessionData,
 } from "../lib/auth";
+import { checkIp, clientIpFrom, shouldBlock } from "../lib/scamalytics";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
@@ -78,6 +80,23 @@ router.post("/auth/register", async (req: Request, res: Response) => {
     return;
   }
 
+  // Fraud screen the signup IP BEFORE we create the account so we never
+  // persist users that Scamalytics has flagged at the most severe level.
+  // Lookups for private IPs, missing credentials, or upstream errors return
+  // a neutral "do not block" result so dev / outages can't lock people out.
+  const signupIp = clientIpFrom(req);
+  const ipCheck = await checkIp(signupIp);
+  if (shouldBlock(ipCheck)) {
+    logger.warn(
+      { email: emailLower, ip: signupIp, score: ipCheck.score, risk: ipCheck.risk, flags: ipCheck.flags },
+      "Registration blocked by Scamalytics",
+    );
+    res.status(403).json({
+      error: "We can't create an account from your current network. If you believe this is a mistake, please contact support.",
+    });
+    return;
+  }
+
   const passwordHash = await bcrypt.hash(password, 12);
 
   const [user] = await db
@@ -90,10 +109,29 @@ router.post("/auth/register", async (req: Request, res: Response) => {
     })
     .returning();
 
+  // Persist whatever Scamalytics gave us on the new profile so admins can
+  // audit it and so we don't have to look it up again on the next request.
   await db
     .insert(userProfilesTable)
-    .values({ userId: user.id })
+    .values({
+      userId: user.id,
+      lastIp: signupIp,
+      scamalyticsScore: ipCheck.score ?? undefined,
+      scamalyticsRisk: ipCheck.risk === "unknown" ? undefined : ipCheck.risk,
+      scamalyticsFlags: ipCheck.source === "api" || ipCheck.source === "cache" ? ipCheck.flags : undefined,
+      scamalyticsCheckedAt: ipCheck.source === "api" || ipCheck.source === "cache" ? new Date() : undefined,
+    })
     .onConflictDoNothing();
+
+  if ((ipCheck.risk === "high" || ipCheck.risk === "medium") && (ipCheck.source === "api" || ipCheck.source === "cache")) {
+    await db.insert(fraudEventsTable).values({
+      userId: user.id,
+      type: "scamalytics_signup",
+      severity: ipCheck.risk === "high" ? "high" : "medium",
+      details: `Signup IP ${signupIp} scored ${ipCheck.score ?? "?"} (${ipCheck.risk}) — flags: ${JSON.stringify(ipCheck.flags)}`,
+      ipAddress: signupIp,
+    });
+  }
 
   const sessionData: SessionData = {
     user: {

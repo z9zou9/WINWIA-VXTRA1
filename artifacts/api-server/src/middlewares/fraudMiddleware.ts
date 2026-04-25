@@ -26,7 +26,21 @@ export async function fraudMiddleware(
   }
 
   const userId = req.user.id;
-  const ipAddress = (req.headers["x-forwarded-for"] as string)?.split(",")[0].trim() || req.ip || "unknown";
+  // Take the right-most X-Forwarded-For entry — that's the one Replit's load
+  // balancer wrote, so it can't be spoofed by a client adding earlier hops.
+  // (Express `req.ip` would return the LEFT-most entry under `trust proxy 1`,
+  // which is attacker-controllable.) Falls back to the socket peer.
+  const xff = req.headers["x-forwarded-for"];
+  let ipAddress = "unknown";
+  if (typeof xff === "string" && xff.length > 0) {
+    const parts = xff.split(",").map((p) => p.trim()).filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last) ipAddress = last;
+  } else if (req.socket?.remoteAddress) {
+    ipAddress = req.socket.remoteAddress;
+  } else if (req.ip) {
+    ipAddress = req.ip;
+  }
 
   try {
     if (isPrivateIp(ipAddress) && req.method !== "GET") {

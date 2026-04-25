@@ -1,6 +1,8 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { db, withdrawalsTable, userProfilesTable, notificationsTable, platformSettingsTable, bannedWalletsTable } from "@workspace/db";
+import { db, withdrawalsTable, userProfilesTable, notificationsTable, platformSettingsTable, bannedWalletsTable, fraudEventsTable } from "@workspace/db";
 import { eq, count, desc, sql, and, gte } from "drizzle-orm";
+import { checkIp, clientIpFrom, shouldBlock } from "../lib/scamalytics";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 const MAX_WITHDRAWAL = 500;
@@ -98,6 +100,34 @@ router.post("/withdrawals", async (req: Request, res: Response) => {
     return;
   }
 
+  // Re-screen the IP at withdrawal time. We don't refuse the withdrawal
+  // outright — instead, very-high-risk requests are submitted but flagged
+  // for admin review (still status "pending"; we just record a fraud event
+  // and notify the user so they know their payout will take longer). This
+  // catches users who pass signup screening from one network and then try
+  // to cash out via a known proxy / VPN / TOR exit.
+  const withdrawalIp = clientIpFrom(req);
+  const ipCheck = await checkIp(withdrawalIp);
+  const flagForReview = shouldBlock(ipCheck);
+  if (flagForReview) {
+    logger.warn(
+      { userId, ip: withdrawalIp, score: ipCheck.score, risk: ipCheck.risk, flags: ipCheck.flags },
+      "Withdrawal flagged for review by Scamalytics",
+    );
+  }
+
+  if (ipCheck.source === "api" || ipCheck.source === "cache") {
+    await db
+      .update(userProfilesTable)
+      .set({
+        scamalyticsScore: ipCheck.score ?? undefined,
+        scamalyticsRisk: ipCheck.risk === "unknown" ? undefined : ipCheck.risk,
+        scamalyticsFlags: ipCheck.flags,
+        scamalyticsCheckedAt: new Date(),
+      })
+      .where(eq(userProfilesTable.userId, userId));
+  }
+
   // Read current platform withdrawal fee
   const feePct = await getWithdrawalFeePct();
   const netAmount = parseFloat((parsedAmount * (1 - feePct / 100)).toFixed(2));
@@ -158,12 +188,25 @@ router.post("/withdrawals", async (req: Request, res: Response) => {
   const feeNote = feePct > 0
     ? ` (${feePct}% platform fee applied — you will receive $${netAmount.toFixed(2)})`
     : "";
+  const reviewNote = flagForReview
+    ? " Your request needs an additional manual review and may take longer than usual."
+    : "";
   await db.insert(notificationsTable).values({
     userId,
     title: "Withdrawal Request Submitted",
-    message: `Your withdrawal of $${parsedAmount.toFixed(2)} via ${method.replace(/_/g, " ")} is pending approval.${feeNote}`,
-    type: "info",
+    message: `Your withdrawal of $${parsedAmount.toFixed(2)} via ${method.replace(/_/g, " ")} is pending approval.${feeNote}${reviewNote}`,
+    type: flagForReview ? "warning" : "info",
   });
+
+  if (flagForReview) {
+    await db.insert(fraudEventsTable).values({
+      userId,
+      type: "scamalytics_withdrawal",
+      severity: "high",
+      details: `Withdrawal #${withdrawal.id} ($${parsedAmount.toFixed(2)}) from IP ${withdrawalIp} scored ${ipCheck.score ?? "?"} (${ipCheck.risk}) — flags: ${JSON.stringify(ipCheck.flags)}`,
+      ipAddress: withdrawalIp,
+    });
+  }
 
   res.status(201).json(formatWithdrawal(withdrawal));
 });
